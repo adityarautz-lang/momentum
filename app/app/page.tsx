@@ -10237,6 +10237,7 @@ darkMode={darkMode}
                 setIsEditModalOpen={setIsEditModalOpen}
                 manualFocusTaskIds={manualFocusTaskIds}
                 setManualFocusTaskIds={setManualFocusTaskIds}
+                togglePinTask={togglePinTask}
               />
             </aside>
           </div>
@@ -10690,12 +10691,8 @@ function TaskListPanel({
   const sortedTasks = useMemo(() => {
     const nextTasks = [...tasks];
 
-    const comparePinned = (a: any, b: any) => {
-      const aPinned = Boolean(a.pinned);
-      const bPinned = Boolean(b.pinned);
-      if (aPinned === bPinned) return 0;
-      return aPinned ? -1 : 1;
-    };
+    /* Pinned tasks keep their normal place; the Pinned card lists them. */
+    const comparePinned = (_a: any, _b: any) => 0;
 
     const compareDates = (a: any, b: any) => {
       const dateA = getTaskDate(a);
@@ -10791,9 +10788,6 @@ function TaskListPanel({
             const groupB = getTaskGroupMeta(b.task);
 
             if (groupA.order !== groupB.order) return groupA.order - groupB.order;
-            if (Boolean(a.task.pinned) !== Boolean(b.task.pinned)) {
-              return a.task.pinned ? -1 : 1;
-            }
             if (groupMode !== "none") {
               const manualKey = `${groupMode}Order`;
               const orderA = typeof a.task[manualKey] === "number" ? a.task[manualKey] : null;
@@ -11589,9 +11583,7 @@ title="Edit task status"
   title={task.pinned ? "Unpin task" : "Pin to top"}
   className={`flex h-8 w-7 items-center justify-center transition ${
     task.pinned
-      ? darkMode
-        ? "text-white"
-        : "text-[#111827]"
+      ? "text-[#F5B301]"
       : darkMode
       ? "text-white/38 opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100 hover:text-white"
       : "text-[#747986] opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100 hover:text-[#202939]"
@@ -15610,6 +15602,7 @@ function FocusModePanel({
   setIsEditModalOpen,
   manualFocusTaskIds,
   setManualFocusTaskIds,
+  togglePinTask,
 }: any) {
   const [focusIndex, setFocusIndex] = useState(0);
   const [focusLoading, setFocusLoading] = useState(false);
@@ -16462,6 +16455,10 @@ completedToday.length === 0
   
 
 
+  const pinnedTasks = (prioritizedTasks || []).filter(
+    (task: any) => Boolean(task.pinned) && !task.completed
+  );
+
   const cardBorder = darkMode
     ? "border-white/[0.10]"
     : "border-[#E3EAF3]";
@@ -16476,6 +16473,92 @@ completedToday.length === 0
 
   return (
     <section className="min-w-0">
+      <section
+        data-testid="pinned-card"
+        className={`mb-6 overflow-hidden rounded-[13px] border ${cardBorder}`}
+      >
+        <div
+          className={`flex min-h-[52px] items-center justify-between gap-3 border-b px-4 ${rowBorder} ${
+            darkMode
+              ? "bg-white/[0.018]"
+              : "bg-[linear-gradient(135deg,#FFFFFF,#F7FBFF)]"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <Star
+              size={15}
+              strokeWidth={1.8}
+              fill="currentColor"
+              className="text-[#F5B301]"
+            />
+            <h3
+              className={`text-[15px] font-[720] tracking-[-0.025em] ${
+                darkMode ? "text-white" : "text-[#111827]"
+              }`}
+            >
+              Pinned
+            </h3>
+            <span
+              className={`flex h-6 min-w-6 items-center justify-center rounded-full px-2 text-[10px] font-[700] ${
+                darkMode
+                  ? "bg-white/[0.07] text-white/58"
+                  : "bg-blue-100 text-blue-700"
+              }`}
+            >
+              {pinnedTasks.length}
+            </span>
+          </div>
+        </div>
+
+        {pinnedTasks.length === 0 ? (
+          <p className={`px-4 py-5 text-[11.5px] font-[500] ${mutedText}`}>
+            Star a task in your list to keep it here for quick access.
+          </p>
+        ) : (
+          pinnedTasks.map((task: any) => (
+            <div
+              key={task.id}
+              data-testid="pinned-task"
+              className={`flex min-h-[52px] items-center gap-2 border-b px-4 last:border-b-0 ${rowBorder}`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTask(task);
+                  setIsEditModalOpen(true);
+                }}
+                title={task.title}
+                className="min-w-0 flex-1 text-left"
+              >
+                <span
+                  className={`block truncate text-[12.5px] font-[620] ${
+                    darkMode ? "text-white/90" : "text-[#182033]"
+                  }`}
+                >
+                  {task.title}
+                </span>
+                <span className={`mt-0.5 block truncate text-[10px] font-[500] ${mutedText}`}>
+                  {task.category || "No category"}
+                  {getTaskDate(task) ? ` · ${formatDueDate(getTaskDate(task))}` : ""}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => togglePinTask?.(task.id)}
+                aria-label={`Unpin ${task.title}`}
+                title="Unpin task"
+                className={`flex h-8 w-7 shrink-0 items-center justify-center transition ${
+                  "text-[#F5B301] hover:text-[#D99A00]"
+                }`}
+              >
+                <Star size={15} strokeWidth={1.8} fill="currentColor" />
+              </button>
+            </div>
+          ))
+        )}
+      </section>
+
       <header className="mb-6 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2
