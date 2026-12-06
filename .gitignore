@@ -5,3 +5,5 @@ node_modules
 .env.local
 .env*.local
 playwright/.auth/
+
+*.tsbuildinfo
