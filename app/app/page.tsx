@@ -3657,6 +3657,18 @@ useEffect(() => {
       if (a.completed !== b.completed) {
         return a.completed ? 1 : -1;
       }
+
+      // Manual order from drag and drop wins over the AI score.
+      const orderA = typeof a.priorityOrder === "number" ? a.priorityOrder : null;
+      const orderB = typeof b.priorityOrder === "number" ? b.priorityOrder : null;
+
+      if (orderA !== null && orderB !== null && orderA !== orderB) {
+        return orderA - orderB;
+      }
+
+      if ((orderA === null) !== (orderB === null)) {
+        return orderA === null ? 1 : -1;
+      }
   
       return b.score - a.score;
     });
@@ -6482,6 +6494,86 @@ boostCacheKey,
     );
   };
 
+  /*
+   * Drag and drop between and within task groups.
+   * mode: which grouping is active (priority, category or date).
+   * value: the group's value (priority name, category title, or a
+   * YYYY-MM-DD date; an empty string clears the date).
+   * targetIds: the new order of the group, stored on each task as
+   * priorityOrder / categoryOrder / dateOrder.
+   */
+  const moveTaskToGroup = (
+    taskId: string,
+    mode: "priority" | "category" | "date",
+    value: string | null,
+    targetIds: string[]
+  ) => {
+    const orderKey = `${mode}Order`;
+
+    markLocalChangesPending();
+
+    setCategories((previousCategories) => {
+      let movedTask: any = null;
+
+      const applyChange = (task: any) => {
+        const index = targetIds.indexOf(task.id);
+        let next = index === -1 ? task : { ...task, [orderKey]: index };
+
+        if (task.id === taskId && value !== null) {
+          if (mode === "priority") {
+            next = { ...next, priority: value };
+          } else if (mode === "date") {
+            next = value
+              ? { ...next, dueDate: value }
+              : { ...next, dueDate: undefined, suggestedDueDate: undefined };
+          }
+        }
+
+        return next;
+      };
+
+      const updated = previousCategories.map((category) => ({
+        ...category,
+        tasks: category.tasks.map(applyChange),
+      }));
+
+      if (mode !== "category" || value === null) {
+        return updated;
+      }
+
+      const sourceCategory = updated.find((category) =>
+        category.tasks.some((task: any) => task.id === taskId)
+      );
+      const targetCategory = updated.find(
+        (category) => category.title === value
+      );
+
+      if (
+        !sourceCategory ||
+        !targetCategory ||
+        sourceCategory.id === targetCategory.id
+      ) {
+        return updated;
+      }
+
+      return updated.map((category) => {
+        if (category.id === sourceCategory.id) {
+          movedTask = category.tasks.find((task: any) => task.id === taskId);
+          return {
+            ...category,
+            tasks: category.tasks.filter((task: any) => task.id !== taskId),
+          };
+        }
+
+        return category;
+      }).map((category) =>
+        category.id === targetCategory.id && movedTask
+          ? { ...category, tasks: [...category.tasks, movedTask] }
+          : category
+      );
+    });
+  };
+
   const toggleFocusTask = (
     taskId: string
   ) => {
@@ -8662,6 +8754,7 @@ deleteTask={deleteTask}
             manualFocusTaskIds={manualFocusTaskIds}
             setManualFocusTaskIds={updateManualFocusTaskIds}
 togglePinTask={togglePinTask}
+moveTaskToGroup={moveTaskToGroup}
             selectWhySuggestion={selectWhySuggestion}
             taskListRef={taskListRef}
 anchorTaskListSoon={anchorTaskListSoon}
@@ -8689,6 +8782,7 @@ userPlanningProfile={userPlanningProfile}
   highPriorityTasks={highPriorityTasks}
   mediumPriorityTasks={mediumPriorityTasks}
   lowPriorityTasks={lowPriorityTasks}
+  moveTaskToGroup={moveTaskToGroup}
   completedToday={completedToday}
   archiveCompletedToday={
     archiveCompletedToday
@@ -9400,6 +9494,7 @@ archiveCompletedToday,
   manualFocusTaskIds,
   setManualFocusTaskIds,
   togglePinTask,
+  moveTaskToGroup,
   selectWhySuggestion,
   taskListRef,
   anchorTaskListSoon,
@@ -10006,6 +10101,7 @@ className={`mb-4 grid grid-cols-2 overflow-hidden rounded-[11px] border p-[3px] 
     emptyMessage="Add the first thing on your mind. Momentuhm will help shape it."
     ranked
     draggableTasks
+    moveTaskToGroup={moveTaskToGroup}
     manualFocusTaskIds={
       manualFocusTaskIds
     }
@@ -10506,6 +10602,7 @@ function TaskListPanel({
   manualFocusTaskIds = [],
   setManualFocusTaskIds,
   togglePinTask,
+  moveTaskToGroup,
   selectWhySuggestion,
   taskListRef,
   anchorTaskListSoon = () => {},
@@ -10514,6 +10611,14 @@ function TaskListPanel({
 }: any) {
   const [showAllTasks, setShowAllTasks] =
     useState(false);
+
+  /* Drag and drop between and within priority groups. */
+  const [draggedTaskId, setDraggedTaskId] =
+    useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    groupKey: string;
+    beforeId: string | null;
+  } | null>(null);
 
   /*
    * Subtasks are intentionally collapsed when the
@@ -10641,6 +10746,10 @@ function TaskListPanel({
         key: `category:${categoryTitle}`,
         title: categoryTitle,
         order: categoryGroupOrder[categoryTitle] ?? 999,
+        dropValue:
+          categoryTitle === "No category" || categoryTitle === "-"
+            ? null
+            : categoryTitle,
       };
     }
 
@@ -10651,23 +10760,25 @@ function TaskListPanel({
         key: `priority:${normalizedPriority}`,
         title: normalizedPriority === "Medium" ? "Mid" : normalizedPriority,
         order,
+        dropValue: normalizedPriority as string | null,
       };
     }
 
     if (groupMode === "date") {
       const date = getTaskDate(task);
-      if (!date) return { key: "date:no-date", title: "No date", order: 9999999999999 };
-      if (isOverdue(date)) return { key: "date:overdue", title: "Overdue", order: 0 };
-      if (isToday(date)) return { key: "date:today", title: "Today", order: 1 };
-      if (isTomorrow(date)) return { key: "date:tomorrow", title: "Tomorrow", order: 2 };
+      if (!date) return { key: "date:no-date", title: "No date", order: 9999999999999, dropValue: "" as string | null };
+      if (isOverdue(date)) return { key: "date:overdue", title: "Overdue", order: 0, dropValue: null as string | null };
+      if (isToday(date)) return { key: "date:today", title: "Today", order: 1, dropValue: getTodayDate() as string | null };
+      if (isTomorrow(date)) return { key: "date:tomorrow", title: "Tomorrow", order: 2, dropValue: getTomorrowDate() as string | null };
       return {
         key: `date:${date}`,
         title: formatDueDate(date),
         order: 3 + new Date(`${date}T00:00:00`).getTime(),
+        dropValue: date as string | null,
       };
     }
 
-    return { key: "none", title: "", order: 0 };
+    return { key: "none", title: "", order: 0, dropValue: null as string | null };
   };
 
   const displayTasks =
@@ -10683,6 +10794,17 @@ function TaskListPanel({
             if (Boolean(a.task.pinned) !== Boolean(b.task.pinned)) {
               return a.task.pinned ? -1 : 1;
             }
+            if (groupMode !== "none") {
+              const manualKey = `${groupMode}Order`;
+              const orderA = typeof a.task[manualKey] === "number" ? a.task[manualKey] : null;
+              const orderB = typeof b.task[manualKey] === "number" ? b.task[manualKey] : null;
+              if (orderA !== null && orderB !== null && orderA !== orderB) {
+                return orderA - orderB;
+              }
+              if ((orderA === null) !== (orderB === null)) {
+                return orderA === null ? 1 : -1;
+              }
+            }
             return a.originalIndex - b.originalIndex;
           })
           .map(({ task }) => task);
@@ -10696,6 +10818,122 @@ function TaskListPanel({
     },
     {}
   );
+
+  const canReorderGroups =
+    Boolean(moveTaskToGroup) &&
+    Boolean(draggableTasks) &&
+    groupMode !== "none";
+
+  const draggedTask = draggedTaskId
+    ? displayTasks.find((task: any) => task.id === draggedTaskId)
+    : null;
+  const draggedGroupKey = draggedTask
+    ? getTaskGroupMeta(draggedTask).key
+    : null;
+
+  /* A group accepts a drop if it has a value, or it is the task's own group. */
+  const canDropOnGroup = (meta: { key: string; dropValue: string | null }) =>
+    meta.dropValue !== null || meta.key === draggedGroupKey;
+
+  const finishGroupDrag = () => {
+    setDraggedTaskId(null);
+    setDropTarget(null);
+  };
+
+  const dropOnGroup = (
+    meta: { key: string; dropValue: string | null },
+    beforeId: string | null
+  ) => {
+    if (
+      draggedTaskId &&
+      draggedTaskId !== beforeId &&
+      canDropOnGroup(meta) &&
+      (groupMode === "priority" ||
+        groupMode === "category" ||
+        groupMode === "date")
+    ) {
+      const ids = displayTasks
+        .filter(
+          (task: any) =>
+            getTaskGroupMeta(task).key === meta.key &&
+            task.id !== draggedTaskId
+        )
+        .map((task: any) => task.id);
+      const at = beforeId === null ? -1 : ids.indexOf(beforeId);
+      ids.splice(at === -1 ? ids.length : at, 0, draggedTaskId);
+      moveTaskToGroup(draggedTaskId, groupMode, meta.dropValue, ids);
+    }
+
+    finishGroupDrag();
+  };
+
+  const firstTaskIdInGroup = (groupKey: string) =>
+    displayTasks.find(
+      (task: any) =>
+        getTaskGroupMeta(task).key === groupKey && task.id !== draggedTaskId
+    )?.id ?? null;
+
+  /* Groups that can exist with no tasks, so they need a drop zone. */
+  const emptyGroupDefs: {
+    key: string;
+    title: string;
+    order: number;
+    dropValue: string;
+    label: string;
+  }[] =
+    groupMode === "priority"
+      ? [
+          { key: "priority:High", title: "High", order: 0, dropValue: "High", label: "Drop here to set priority to High" },
+          { key: "priority:Medium", title: "Mid", order: 1, dropValue: "Medium", label: "Drop here to set priority to Mid" },
+          { key: "priority:Low", title: "Low", order: 2, dropValue: "Low", label: "Drop here to set priority to Low" },
+        ]
+      : groupMode === "date"
+      ? [
+          { key: "date:today", title: "Today", order: 1, dropValue: getTodayDate(), label: "Drop here to set due date to today" },
+          { key: "date:tomorrow", title: "Tomorrow", order: 2, dropValue: getTomorrowDate(), label: "Drop here to set due date to tomorrow" },
+          { key: "date:no-date", title: "No date", order: 9999999999999, dropValue: "", label: "Drop here to clear the due date" },
+        ]
+      : [];
+
+  const presentGroupKeys = new Set(
+    displayTasks.map((task: any) => getTaskGroupMeta(task).key)
+  );
+
+  /* Drop zones for groups that currently have no tasks. */
+  const emptyGroupDropZones = (afterOrder: number, beforeOrder: number) =>
+    !canReorderGroups || !draggedTaskId
+      ? null
+      : emptyGroupDefs
+          .filter(
+            (group) =>
+              !presentGroupKeys.has(group.key) &&
+              group.order > afterOrder &&
+              group.order < beforeOrder
+          )
+          .map((group) => (
+            <div
+              key={`empty-${group.key}`}
+              data-testid="task-group-drop-zone"
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDropTarget({ groupKey: group.key, beforeId: null });
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                dropOnGroup(group, null);
+              }}
+              className={`col-span-6 flex min-h-[44px] items-center gap-2 border-b border-dashed px-3 text-[11px] font-[700] ${rowBorder} ${
+                dropTarget?.groupKey === group.key
+                  ? "bg-blue-500/15 text-blue-600"
+                  : darkMode
+                  ? "bg-white/[0.035] text-white/60"
+                  : "bg-[#F6F8FB] text-black/50"
+              }`}
+            >
+              <span>{group.title}</span>
+              <span>{group.label}</span>
+            </div>
+          ));
 
   const visibleTasks = showAllTasks
     ? displayTasks
@@ -10988,10 +11226,40 @@ function TaskListPanel({
 
             return (
               <div key={task.id} className="contents">
+  {shouldShowGroupHeader &&
+    emptyGroupDropZones(
+      previousTask ? getTaskGroupMeta(previousTask).order : -1,
+      groupMeta.order
+    )}
   {shouldShowGroupHeader && (
     <div
+      data-testid="task-group-header"
+      onDragOver={
+        canReorderGroups && draggedTaskId && canDropOnGroup(groupMeta)
+          ? (event) => {
+              event.preventDefault();
+              setDropTarget({
+                groupKey: groupMeta.key,
+                beforeId: firstTaskIdInGroup(groupMeta.key),
+              });
+            }
+          : undefined
+      }
+      onDrop={
+        canReorderGroups && draggedTaskId && canDropOnGroup(groupMeta)
+          ? (event) => {
+              event.preventDefault();
+              dropOnGroup(groupMeta, firstTaskIdInGroup(groupMeta.key));
+            }
+          : undefined
+      }
       className={`col-span-6 flex min-h-[34px] items-center gap-2 border-b px-3 text-[11px] font-[700] ${rowBorder} ${
-        darkMode
+        canReorderGroups &&
+        draggedTaskId &&
+        dropTarget?.groupKey === groupMeta.key &&
+        dropTarget.beforeId === null
+          ? "bg-blue-500/15 text-blue-600"
+          : darkMode
           ? "bg-white/[0.035] text-white"
           : "bg-[#F6F8FB] text-black"
       }`}
@@ -11025,9 +11293,61 @@ function TaskListPanel({
       String(task.id)
     );
 
-    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.effectAllowed = canReorderGroups
+      ? "copyMove"
+      : "copy";
+
+    if (canReorderGroups) {
+      setDraggedTaskId(task.id);
+    }
   }}
+  onDragEndCapture={() => {
+    if (canReorderGroups) finishGroupDrag();
+  }}
+  onDragOver={
+    canReorderGroups &&
+    draggedTaskId &&
+    draggedTaskId !== task.id &&
+    canDropOnGroup(groupMeta)
+      ? (event: React.DragEvent<HTMLDivElement>) => {
+          event.preventDefault();
+          const rect = event.currentTarget.getBoundingClientRect();
+          const after = event.clientY > rect.top + rect.height / 2;
+          const groupTasks = displayTasks.filter(
+            (t: any) => getTaskGroupMeta(t).key === groupMeta.key
+          );
+          const at = groupTasks.findIndex((t: any) => t.id === task.id);
+          const beforeId = after ? groupTasks[at + 1]?.id ?? null : task.id;
+          setDropTarget((current) =>
+            current?.groupKey === groupMeta.key && current.beforeId === beforeId
+              ? current
+              : { groupKey: groupMeta.key, beforeId }
+          );
+        }
+      : undefined
+  }
+  onDrop={
+    canReorderGroups && draggedTaskId && canDropOnGroup(groupMeta)
+      ? (event: React.DragEvent<HTMLDivElement>) => {
+          event.preventDefault();
+          dropOnGroup(
+            groupMeta,
+            dropTarget?.groupKey === groupMeta.key ? dropTarget.beforeId : null
+          );
+        }
+      : undefined
+  }
   className={`group/task ${tableGridClass} min-h-[62px] border-b transition last:border-b-0 ${rowBorder} ${
+    draggedTaskId === task.id ? "opacity-40" : ""
+  } ${
+    canReorderGroups &&
+    draggedTaskId &&
+    draggedTaskId !== task.id &&
+    dropTarget?.groupKey === groupMeta.key &&
+    dropTarget.beforeId === task.id
+      ? "shadow-[inset_0_2px_0_0_#3b82f6]"
+      : ""
+  } ${
     darkMode
       ? "hover:bg-white/[0.025]"
       : "hover:bg-blue-50/45"
@@ -11507,6 +11827,13 @@ title="Edit task status"
               </div>
             );
           })}
+
+          {emptyGroupDropZones(
+            visibleTasks.length > 0
+              ? getTaskGroupMeta(visibleTasks[visibleTasks.length - 1]).order
+              : -1,
+            Infinity
+          )}
 
           <div className={`flex min-h-[42px] items-center border-t px-3 ${rowBorder}`}>
             <button
@@ -17510,7 +17837,37 @@ function PrioritiesView({
   setIsEditModalOpen,
   manualFocusTaskIds = [],
   toggleFocusTask,
+  moveTaskToGroup,
 }: any) {
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    group: string;
+    beforeId: string | null;
+  } | null>(null);
+
+  const finishDrag = () => {
+    setDraggedTaskId(null);
+    setDropTarget(null);
+  };
+
+  const dropOnGroup = (
+    priority: string,
+    beforeId: string | null
+  ) => {
+    if (draggedTaskId && draggedTaskId !== beforeId) {
+      const ids = (
+        priorityGroups.find((group) => group.title === priority)?.tasks ?? []
+      )
+        .map((task: any) => task.id)
+        .filter((id: string) => id !== draggedTaskId);
+      const at = beforeId === null ? -1 : ids.indexOf(beforeId);
+      ids.splice(at === -1 ? ids.length : at, 0, draggedTaskId);
+      moveTaskToGroup?.(draggedTaskId, "priority", priority, ids);
+    }
+
+    finishDrag();
+  };
+
   const totalTasks =
     highPriorityTasks.length +
     mediumPriorityTasks.length +
@@ -17578,7 +17935,27 @@ function PrioritiesView({
           (group) => (
             <section
               key={group.key}
-              className={`overflow-hidden rounded-[20px] border border-l-[3px] shadow-sm ${
+              data-testid={`priority-group-${group.key}`}
+              onDragOver={(event) => {
+                if (!draggedTaskId) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                setDropTarget((current) =>
+                  current?.group === group.title && current.beforeId !== null
+                    ? current
+                    : { group: group.title, beforeId: null }
+                );
+              }}
+              onDrop={(event) => {
+                if (!draggedTaskId) return;
+                event.preventDefault();
+                dropOnGroup(group.title, dropTarget?.group === group.title ? dropTarget.beforeId : null);
+              }}
+              className={`overflow-hidden rounded-[20px] border border-l-[3px] shadow-sm transition ${
+                draggedTaskId && dropTarget?.group === group.title
+                  ? "ring-2 ring-blue-400/60"
+                  : ""
+              } ${
                 group.title === "High"
                   ? "border-l-red-500"
                   : group.title ===
@@ -17635,7 +18012,48 @@ function PrioritiesView({
                 (task: any) => (
                   <div
                     key={task.id}
-                    className={`group/task flex min-h-[64px] flex-col items-start gap-3 border-b px-5 py-3.5 last:border-b-0 sm:flex-row sm:items-center sm:gap-4 sm:px-6 ${border}`}
+                    data-testid="priority-task-row"
+                    data-task-id={task.id}
+                    draggable={!task.completed}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData("text/plain", String(task.id));
+                      event.dataTransfer.effectAllowed = "move";
+                      setDraggedTaskId(task.id);
+                    }}
+                    onDragEnd={finishDrag}
+                    onDragOver={(event) => {
+                      if (!draggedTaskId || draggedTaskId === task.id) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.dataTransfer.dropEffect = "move";
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      const after = event.clientY > rect.top + rect.height / 2;
+                      const index = group.tasks.findIndex((t: any) => t.id === task.id);
+                      const beforeId = after
+                        ? group.tasks[index + 1]?.id ?? null
+                        : task.id;
+                      setDropTarget((current) =>
+                        current?.group === group.title && current.beforeId === beforeId
+                          ? current
+                          : { group: group.title, beforeId }
+                      );
+                    }}
+                    onDrop={(event) => {
+                      if (!draggedTaskId) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      dropOnGroup(group.title, dropTarget?.group === group.title ? dropTarget.beforeId : null);
+                    }}
+                    className={`group/task flex min-h-[64px] flex-col items-start gap-3 border-b px-5 py-3.5 last:border-b-0 sm:flex-row sm:items-center sm:gap-4 sm:px-6 ${border} ${
+                      task.completed ? "" : "cursor-grab active:cursor-grabbing"
+                    } ${draggedTaskId === task.id ? "opacity-40" : ""} ${
+                      draggedTaskId &&
+                      dropTarget?.group === group.title &&
+                      dropTarget.beforeId === task.id &&
+                      draggedTaskId !== task.id
+                        ? "border-t-2 border-t-blue-500"
+                        : ""
+                    }`}
                   >
                     <button
                       type="button"
