@@ -22,6 +22,9 @@ export type Task = {
   createdAt?: string;
   completedAt?: string;
   category?: string;
+
+  // Manual position within a priority group (set by drag and drop).
+  priorityOrder?: number;
 };
 
 export type Category = {
