@@ -5900,6 +5900,137 @@ boostCacheKey,
       anchorTaskListSoon();
     };
 
+  /*
+   * Adds every selected extracted task as a subtask of a
+   * single, user-named parent task.
+   */
+  const addSelectedExtractedTasksAsSubtasks = (
+    parentTaskName: string
+  ) => {
+    const title = parentTaskName.trim();
+
+    if (!title) {
+      setExtractError("Enter a name for the parent task.");
+      return;
+    }
+
+    const selectedTasks = extractedTasks.filter(
+      (task) => task.selected
+    );
+
+    if (selectedTasks.length === 0) {
+      setExtractError("Select at least one task to use as a subtask.");
+      return;
+    }
+
+    const visibleCategories = categories.filter(
+      (category) => category.title !== "-"
+    );
+
+    if (visibleCategories.length === 0) {
+      setExtractError("Create a category before adding tasks.");
+      return;
+    }
+
+    /* Use the most common category among the selected tasks. */
+    const categoryCounts = new Map<string, number>();
+
+    selectedTasks.forEach((task) => {
+      if (
+        visibleCategories.some(
+          (category) => category.title === task.category
+        )
+      ) {
+        categoryCounts.set(
+          task.category,
+          (categoryCounts.get(task.category) || 0) + 1
+        );
+      }
+    });
+
+    const categoryTitle =
+      Array.from(categoryCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ||
+      visibleCategories[0].title;
+
+    const priorityRank: Record<Priority, number> = {
+      Low: 1,
+      Medium: 2,
+      High: 3,
+    };
+
+    const parentPriority = selectedTasks.reduce<Priority>(
+      (highest, task) =>
+        priorityRank[task.priority] > priorityRank[highest]
+          ? task.priority
+          : highest,
+      "Low"
+    );
+
+    const suggestedDates = selectedTasks
+      .map((task) => task.suggestedDueDate)
+      .filter((date): date is string => Boolean(date))
+      .sort();
+
+    const parentTaskId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const reason = `This task groups ${selectedTasks.length} related actions extracted from text.`;
+
+    const parentTask = {
+      id: parentTaskId,
+      title,
+      isBacklog: false,
+      whyThisMatters: reason,
+      whySuggestions: [reason],
+      selectedWhyIndex: 0,
+      priority: parentPriority,
+      dueDate: undefined,
+      suggestedDueDate: suggestedDates[0] || undefined,
+      notes: "Created from extracted action items.",
+      status: "Not started" as TaskStatus,
+      tags: [],
+      subtasks: selectedTasks.map(
+        (task): Subtask => ({
+          id: crypto.randomUUID(),
+          title: task.title,
+          completed: false,
+          dueDate: task.suggestedDueDate || undefined,
+          createdAt,
+        })
+      ),
+      aiReason: "Related extracted actions were grouped under one task.",
+      aiConfidence: 1,
+      completed: false,
+      createdAt,
+    };
+
+    markLocalChangesPending();
+
+    setCategories((previousCategories) =>
+      previousCategories.map((category) =>
+        category.title === categoryTitle
+          ? { ...category, tasks: [parentTask, ...category.tasks] }
+          : category
+      )
+    );
+
+    markTaskAsNew(parentTaskId);
+
+    setArchiveToast(
+      `${selectedTasks.length} subtasks added under "${title}"`
+    );
+
+    window.setTimeout(() => {
+      setArchiveToast("");
+    }, 3000);
+
+    setIsExtractModalOpen(false);
+    setNewTask("");
+    setExtractInput("");
+    setExtractedTasks([]);
+    setExtractError("");
+    anchorTaskListSoon();
+  };
+
   /* ------------------------------------------------ */
   /* Toggle Task */
   /* ------------------------------------------------ */
@@ -9033,6 +9164,9 @@ clipboardCandidate && (
     extractTasksFromText={extractTasksFromText}
     toggleExtractedTask={toggleExtractedTask}
     addSelectedExtractedTasks={addSelectedExtractedTasks}
+    addSelectedExtractedTasksAsSubtasks={
+      addSelectedExtractedTasksAsSubtasks
+    }
     themeColor={themeColor}
     darkMode={darkMode}
     glass={glass}
@@ -23900,8 +24034,12 @@ function ExtractTasksModal({
   extractTasksFromText,
   toggleExtractedTask,
   addSelectedExtractedTasks,
+  addSelectedExtractedTasksAsSubtasks,
   darkMode,
 }: any) {
+  const [parentTaskName, setParentTaskName] = useState("");
+  const [showSubtaskComposer, setShowSubtaskComposer] = useState(false);
+
   const selectedCount = extractedTasks.filter(
     (task: any) => task.selected
   ).length;
@@ -24214,38 +24352,141 @@ function ExtractTasksModal({
         {/* Footer */}
         {extractedTasks.length > 0 && (
           <footer
-            className={`flex items-center justify-between gap-4 border-t px-6 py-4 sm:px-7 ${
+            className={`border-t ${
               darkMode ? "border-white/[0.08]" : "border-[#E7E7E3]"
             }`}
           >
-            <button
-              type="button"
-              onClick={closeModal}
-              className={`h-9 text-[12px] font-[600] transition ${
-                darkMode
-                  ? "text-white/42 hover:text-white"
-                  : "text-[#667085] hover:text-[#181818]"
-              }`}
-            >
-              Cancel
-            </button>
+            {showSubtaskComposer && (
+              <div
+                className={`border-b px-6 py-4 sm:px-7 ${
+                  darkMode ? "border-white/[0.08]" : "border-[#E7E7E3]"
+                }`}
+              >
+                <label
+                  htmlFor="extract-parent-task-name"
+                  className={`mb-1.5 block text-[10px] font-[700] uppercase tracking-[0.08em] ${
+                    darkMode ? "text-white/40" : "text-[#667085]"
+                  }`}
+                >
+                  Parent task name
+                </label>
 
-            <button
-              type="button"
-              onClick={addSelectedExtractedTasks}
-              disabled={selectedCount === 0}
-              className={`flex h-10 items-center gap-2 rounded-[10px] px-4 text-[12px] font-[700] transition ${
-                selectedCount === 0
-                  ? "cursor-not-allowed opacity-25"
-                  : darkMode
-                  ? "bg-white text-black hover:bg-white/90"
-                  : "bg-[#181818] text-white hover:bg-[#2A2A2A]"
-              }`}
-            >
-              <Plus size={14} strokeWidth={1.8} />
-              Add selected
-              <span className="opacity-55">({selectedCount})</span>
-            </button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="extract-parent-task-name"
+                    autoFocus
+                    value={parentTaskName}
+                    onChange={(event) =>
+                      setParentTaskName(event.target.value)
+                    }
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        parentTaskName.trim() &&
+                        selectedCount > 0
+                      ) {
+                        event.preventDefault();
+                        addSelectedExtractedTasksAsSubtasks(parentTaskName);
+                      }
+
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setShowSubtaskComposer(false);
+                      }
+                    }}
+                    placeholder="For example: Prepare for localization launch"
+                    className={`h-10 min-w-0 flex-1 rounded-[8px] border px-3 text-[12px] font-[550] outline-none transition ${
+                      darkMode
+                        ? "border-white/[0.14] bg-white/[0.04] text-white placeholder:text-white/30 focus:border-white/[0.30]"
+                        : "border-[#C9CBD1] bg-white text-[#202939] placeholder:text-[#80868B] focus:border-[#8F939C]"
+                    }`}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      addSelectedExtractedTasksAsSubtasks(parentTaskName)
+                    }
+                    disabled={!parentTaskName.trim() || selectedCount === 0}
+                    className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[10px] px-4 text-[12px] font-[700] transition ${
+                      !parentTaskName.trim() || selectedCount === 0
+                        ? "cursor-not-allowed opacity-25"
+                        : darkMode
+                        ? "bg-white text-black hover:bg-white/90"
+                        : "bg-[#181818] text-white hover:bg-[#2A2A2A]"
+                    }`}
+                  >
+                    <ListChecks size={14} strokeWidth={1.9} />
+                    Create with subtasks
+                    <span className="opacity-55">({selectedCount})</span>
+                  </button>
+                </div>
+
+                <p
+                  className={`mt-2 text-[10px] font-[500] ${
+                    darkMode ? "text-white/35" : "text-[#667085]"
+                  }`}
+                >
+                  The selected items will become subtasks instead of separate
+                  tasks.
+                </p>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-4 px-6 py-4 sm:px-7">
+              <button
+                type="button"
+                onClick={closeModal}
+                className={`h-9 text-[12px] font-[600] transition ${
+                  darkMode
+                    ? "text-white/42 hover:text-white"
+                    : "text-[#667085] hover:text-[#181818]"
+                }`}
+              >
+                Cancel
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSubtaskComposer((previous) => !previous)}
+                  disabled={selectedCount === 0}
+                  aria-expanded={showSubtaskComposer}
+                  className={`inline-flex h-10 items-center gap-2 rounded-[10px] border px-4 text-[12px] font-[700] transition ${
+                    selectedCount === 0
+                      ? "cursor-not-allowed opacity-25"
+                      : showSubtaskComposer
+                      ? darkMode
+                        ? "border-blue-300/25 bg-blue-300/10 text-blue-200"
+                        : "border-blue-200 bg-blue-50 text-blue-700"
+                      : darkMode
+                      ? "border-white/[0.12] text-white/70 hover:bg-white/[0.06]"
+                      : "border-[#CFCFC9] bg-white text-[#353A45] hover:bg-[#F6F8FB]"
+                  }`}
+                >
+                  <ListChecks size={14} strokeWidth={1.9} />
+                  Group as subtasks
+                </button>
+
+                <button
+                  type="button"
+                  onClick={addSelectedExtractedTasks}
+                  disabled={selectedCount === 0}
+                  className={`flex h-10 items-center gap-2 rounded-[10px] px-4 text-[12px] font-[700] transition ${
+                    selectedCount === 0
+                      ? "cursor-not-allowed opacity-25"
+                      : darkMode
+                      ? "bg-white text-black hover:bg-white/90"
+                      : "bg-[#181818] text-white hover:bg-[#2A2A2A]"
+                  }`}
+                >
+                  <Plus size={14} strokeWidth={1.8} />
+                  Add separately
+                  <span className="opacity-55">({selectedCount})</span>
+                </button>
+              </div>
+            </div>
           </footer>
         )}
       </motion.div>
