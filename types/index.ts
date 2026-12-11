@@ -49,6 +49,7 @@ export type AppState = {
   categories: Category[];
   darkMode: boolean;
   themeColor: string;
+  themeId?: string;
 
   priorityViewMode?: "cards" | "list";
   upcomingViewMode?: "calendar" | "list";

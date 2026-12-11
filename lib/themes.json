@@ -1,0 +1,217 @@
+{
+  "defaultTheme": {
+    "id": "default",
+    "name": "Momentuhm",
+    "description": "The original blue look.",
+    "mode": "light",
+    "accent": "#0B6EFF",
+    "preview": [
+      "#F8FAFD",
+      "#FFFFFF",
+      "#0B6EFF"
+    ]
+  },
+  "themes": [
+    {
+      "id": "crimson",
+      "name": "Crimson",
+      "description": "Bright white and ink with a deep crimson accent. No other colors.",
+      "mode": "light",
+      "accent": "#9B0F24",
+      "preview": [
+        "#F6F6F6",
+        "#FFFFFF",
+        "#9B0F24"
+      ],
+      "light": {
+        "n": [
+          "#FFFFFF",
+          "#FEFEFE",
+          "#F8F8F8",
+          "#F2F2F2",
+          "#EBEBEB",
+          "#E1E1E1",
+          "#D2D2D2",
+          "#BDBDBD",
+          "#999999",
+          "#858585",
+          "#6B6B6B",
+          "#505050",
+          "#3A3A3A",
+          "#2A2A2A",
+          "#1C1C1C",
+          "#141414",
+          "#0C0C0C"
+        ],
+        "a": [
+          "#F7F7F7",
+          "#E6B3BA",
+          "#9B0F24",
+          "#7A0A1B"
+        ]
+      },
+      "dark": {
+        "n": [
+          "#FAFAFA",
+          "#F2F2F2",
+          "#E8E8E8",
+          "#D9D9D9",
+          "#C7C7C7",
+          "#B3B3B3",
+          "#999999",
+          "#808080",
+          "#6B6B6B",
+          "#595959",
+          "#4A4A4A",
+          "#3C3C3C",
+          "#303030",
+          "#272727",
+          "#1E1E1E",
+          "#151515",
+          "#0D0D0D"
+        ],
+        "a": [
+          "#262626",
+          "#F08A98",
+          "#C71F3A",
+          "#9B1429"
+        ]
+      },
+      "monochrome": true
+    },
+    {
+      "id": "volt",
+      "name": "Volt",
+      "description": "Graphite and white with one fluorescent volt-lime accent. No other colors.",
+      "mode": "dark",
+      "accent": "#CCFF00",
+      "monochrome": true,
+      "preview": [
+        "#0A0A0A",
+        "#161616",
+        "#CCFF00"
+      ],
+      "light": {
+        "n": [
+          "#FFFFFF",
+          "#FEFEFE",
+          "#F8F8F8",
+          "#F2F2F2",
+          "#EBEBEB",
+          "#E1E1E1",
+          "#D2D2D2",
+          "#BDBDBD",
+          "#999999",
+          "#858585",
+          "#6B6B6B",
+          "#505050",
+          "#3A3A3A",
+          "#2A2A2A",
+          "#1C1C1C",
+          "#141414",
+          "#0C0C0C"
+        ],
+        "a": [
+          "#F4FBD6",
+          "#C9EE4B",
+          "#5A7D00",
+          "#3F5900"
+        ]
+      },
+      "dark": {
+        "n": [
+          "#FAFAFA",
+          "#F1F1F1",
+          "#E6E6E6",
+          "#D6D6D6",
+          "#C2C2C2",
+          "#ADADAD",
+          "#949494",
+          "#7C7C7C",
+          "#666666",
+          "#555555",
+          "#464646",
+          "#383838",
+          "#2D2D2D",
+          "#242424",
+          "#1B1B1B",
+          "#131313",
+          "#0A0A0A"
+        ],
+        "a": [
+          "#1F2408",
+          "#E4FF70",
+          "#CCFF00",
+          "#A9D600"
+        ],
+        "onAccent": "#0A0A0A"
+      }
+    },
+    {
+      "id": "sapphire",
+      "name": "Sapphire",
+      "description": "Deep ink-navy with a refined sapphire accent.",
+      "mode": "dark",
+      "accent": "#5B8CF5",
+      "preview": [
+        "#0C1220",
+        "#151E33",
+        "#5B8CF5"
+      ],
+      "light": {
+        "n": [
+          "#FFFFFF",
+          "#FAFBFE",
+          "#F5F7FC",
+          "#EEF2F9",
+          "#E7ECF6",
+          "#DCE3F0",
+          "#CFD8E8",
+          "#BAC6DC",
+          "#93A1BD",
+          "#7C8AA8",
+          "#5E6C89",
+          "#475472",
+          "#34405C",
+          "#26314B",
+          "#1A2440",
+          "#131C33",
+          "#0C1424"
+        ],
+        "a": [
+          "#E8EFFE",
+          "#8FAEF0",
+          "#2F62D9",
+          "#1F4AB8"
+        ]
+      },
+      "dark": {
+        "n": [
+          "#F2F5FC",
+          "#EAEFF9",
+          "#E1E8F5",
+          "#D3DCEE",
+          "#C3CEE4",
+          "#B0BDD6",
+          "#98A6C2",
+          "#7F8DAB",
+          "#6B7894",
+          "#5A667F",
+          "#4C5870",
+          "#3A455C",
+          "#2E384E",
+          "#252E43",
+          "#1D2639",
+          "#151D30",
+          "#0C1220"
+        ],
+        "a": [
+          "#1B2B4D",
+          "#9DB8FA",
+          "#5B8CF5",
+          "#3F6FE0"
+        ]
+      }
+    }
+  ]
+}

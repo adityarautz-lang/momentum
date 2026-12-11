@@ -3,15 +3,22 @@
 import type { ReactNode } from "react";
 import {
   Archive,
+  Check,
   BriefcaseBusiness,
   ClipboardCheck,
+  Moon,
   RotateCcw,
   Sparkles,
+  Sun,
   Tags,
 } from "lucide-react";
 
+import { THEME_OPTIONS } from "@/lib/themes";
+
 type SettingsViewProps = {
   darkMode: boolean;
+  themeId: string;
+  setThemeId: (value: string) => void;
   userRole: string;
   setUserRole: (value: string) => void;
   enableAppSuggestions: boolean;
@@ -30,6 +37,8 @@ type SettingsViewProps = {
 
 export default function SettingsView({
   darkMode,
+  themeId,
+  setThemeId,
   userRole,
   setUserRole,
   enableAppSuggestions,
@@ -73,6 +82,97 @@ export default function SettingsView({
       </header>
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.18fr)_minmax(320px,0.82fr)]">
+        {THEME_OPTIONS.length > 1 && (
+        <SettingsCard
+          eyebrow="Appearance"
+          title="Theme"
+          description="Pick a color palette. Each theme recolors surfaces, text, and accents, and you can still switch light or dark from the sidebar."
+          darkMode={darkMode}
+          className={`${cardSurface} xl:col-span-2`}
+        >
+          <div
+            role="radiogroup"
+            aria-label="Theme"
+            className="grid grid-cols-1 gap-3 py-5 sm:grid-cols-2 lg:grid-cols-5"
+          >
+            {THEME_OPTIONS.map((theme) => {
+              const selected = theme.id === themeId;
+              const ModeIcon = theme.mode === "dark" ? Moon : Sun;
+
+              return (
+                <button
+                  key={theme.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setThemeId(theme.id)}
+                  className={`group relative flex flex-col gap-3 rounded-[12px] border p-3 text-left transition active:scale-[0.99] ${
+                    selected
+                      ? darkMode
+                        ? "border-white/60 bg-white/[0.06]"
+                        : "border-[#181818] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)]"
+                      : darkMode
+                      ? "border-white/[0.10] hover:border-white/[0.24] hover:bg-white/[0.04]"
+                      : "border-[#E3EAF3] bg-white hover:border-[#BFC9D8]"
+                  }`}
+                >
+                  <span
+                    className="flex h-[58px] overflow-hidden rounded-[8px] border border-black/[0.08]"
+                    style={{ backgroundColor: theme.preview[0] }}
+                    aria-hidden="true"
+                  >
+                    <span className="flex flex-1 flex-col justify-center gap-1.5 px-2.5">
+                      <span
+                        className="h-2.5 w-full rounded-[3px]"
+                        style={{ backgroundColor: theme.preview[1] }}
+                      />
+                      <span
+                        className="h-2.5 w-2/3 rounded-[3px]"
+                        style={{ backgroundColor: theme.preview[1] }}
+                      />
+                    </span>
+                    <span
+                      className="my-auto mr-2.5 h-6 w-6 rounded-full"
+                      style={{ backgroundColor: theme.preview[2] }}
+                    />
+                  </span>
+
+                  <span className="min-w-0">
+                    <span className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-[12.5px] font-[720] tracking-[-0.01em] ${pageText}`}
+                      >
+                        {theme.name}
+                      </span>
+
+                      {selected ? (
+                        <Check
+                          size={14}
+                          strokeWidth={2.2}
+                          className={pageText}
+                        />
+                      ) : (
+                        <ModeIcon
+                          size={13}
+                          strokeWidth={1.8}
+                          className={mutedText}
+                        />
+                      )}
+                    </span>
+
+                    <span
+                      className={`mt-1 block text-[10.5px] font-[500] leading-4 ${mutedText}`}
+                    >
+                      {theme.description}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </SettingsCard>
+        )}
+
         <SettingsCard
           eyebrow="AI and capture"
           title="Task intelligence"

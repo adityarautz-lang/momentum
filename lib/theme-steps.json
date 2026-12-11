@@ -1,0 +1,27 @@
+{
+  "neutral": [
+    { "id": "n0", "minL": 0.999, "fallback": "#FFFFFF" },
+    { "id": "n1", "minL": 0.985, "fallback": "#FBFCFE" },
+    { "id": "n2", "minL": 0.97, "fallback": "#F8FAFC" },
+    { "id": "n3", "minL": 0.95, "fallback": "#F2F5F9" },
+    { "id": "n4", "minL": 0.93, "fallback": "#EDF1F6" },
+    { "id": "n5", "minL": 0.9, "fallback": "#E2E8F0" },
+    { "id": "n6", "minL": 0.86, "fallback": "#D6DEE9" },
+    { "id": "n7", "minL": 0.78, "fallback": "#C9CBD1" },
+    { "id": "n8", "minL": 0.62, "fallback": "#98A2B3" },
+    { "id": "n9", "minL": 0.52, "fallback": "#8A8F99" },
+    { "id": "n10", "minL": 0.44, "fallback": "#667085" },
+    { "id": "n11", "minL": 0.3, "fallback": "#4F5562" },
+    { "id": "n12", "minL": 0.22, "fallback": "#3C4043" },
+    { "id": "n13", "minL": 0.15, "fallback": "#202939" },
+    { "id": "n14", "minL": 0.105, "fallback": "#111827" },
+    { "id": "n15", "minL": 0.085, "fallback": "#181818" },
+    { "id": "n16", "minL": 0, "fallback": "#11141A" }
+  ],
+  "accent": [
+    { "id": "a0", "minL": 0.9, "fallback": "#EEF5FF" },
+    { "id": "a1", "minL": 0.72, "fallback": "#93C5FD" },
+    { "id": "a2", "minL": 0.5, "fallback": "#0B6EFF" },
+    { "id": "a3", "minL": 0, "fallback": "#1D4ED8" }
+  ]
+}

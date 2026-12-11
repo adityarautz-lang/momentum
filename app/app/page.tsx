@@ -15,6 +15,7 @@ import MomentuhmIllustration, {
 import Sidebar from "@/components/Sidebar";
 import SettingsView from "@/components/SettingsView";
 import Toast from "@/components/Toast";
+import { DEFAULT_THEME_ID, getThemeById } from "@/lib/themes";
 import FirecrackerLayer from "@/components/Firecracker";
 
 import type {
@@ -1635,6 +1636,7 @@ const [completedToday, setCompletedToday] =
 useState<any[]>([]);
   const [themeColor, setThemeColor] = useState(DEFAULT_THEME_COLOR);
   const [darkMode, setDarkMode] = useState(false);
+  const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
 const [selectedView, setSelectedView] = useState("today");
 const [todayTaskSortMode, setTodayTaskSortMode] =
   useState<SortMode>("date");
@@ -1744,6 +1746,9 @@ const lastAppliedServerStateSignatureRef =
       themeColor:
         state.themeColor ??
         DEFAULT_THEME_COLOR,
+      themeId:
+        state.themeId ??
+        DEFAULT_THEME_ID,
       todayTaskSortMode:
         state.todayTaskSortMode ??
         "date",
@@ -1912,6 +1917,49 @@ applyPersistedStateUpdate(
   nextValue
 );
 };
+
+/*
+ * Picking a theme sets its accent color and its preferred
+ * light/dark mode. The user can still flip dark mode afterwards.
+ */
+const updateTheme = (nextThemeId: string) => {
+  const nextTheme = getThemeById(nextThemeId);
+
+  markLocalChangesPending();
+
+  setThemeId(nextTheme.id);
+  setThemeColor(nextTheme.accent);
+  setDarkMode(nextTheme.mode === "dark");
+};
+
+/*
+ * Theme colors are applied by a PostCSS-generated stylesheet keyed
+ * on html[data-theme]. The default theme sets no attribute.
+ */
+useEffect(() => {
+  const root = document.documentElement;
+
+  if (themeId === DEFAULT_THEME_ID) {
+    root.removeAttribute("data-theme");
+  } else {
+    root.setAttribute("data-theme", themeId);
+  }
+
+  root.setAttribute("data-mode", darkMode ? "dark" : "light");
+
+  try {
+    window.localStorage.setItem("momentuhm-theme", themeId);
+    window.localStorage.setItem(
+      "momentuhm-mode",
+      darkMode ? "dark" : "light"
+    );
+  } catch {}
+
+  return () => {
+    root.removeAttribute("data-theme");
+    root.removeAttribute("data-mode");
+  };
+}, [themeId, darkMode]);
 
 const updateTodayTaskSortMode: React.Dispatch<
 React.SetStateAction<SortMode>
@@ -2667,6 +2715,8 @@ setThemeColor(
   DEFAULT_THEME_COLOR
 );
 
+setThemeId(DEFAULT_THEME_ID);
+
 setDarkMode(false);
 
 setTodayTaskSortMode("date");
@@ -2862,6 +2912,10 @@ setDarkMode(
 setThemeColor(
   parsed.themeColor ||
     DEFAULT_THEME_COLOR
+);
+
+setThemeId(
+  getThemeById(parsed.themeId).id
 );
 
 setTodayTaskSortMode(
@@ -3314,6 +3368,7 @@ useEffect(() => {
     categories,
     darkMode,
     themeColor,
+    themeId,
     todayTaskSortMode,
     todayTaskGroupMode,
     priorityViewMode,
@@ -3589,6 +3644,7 @@ useEffect(() => {
   categories,
   darkMode,
   themeColor,
+  themeId,
   todayTaskSortMode,
   todayTaskGroupMode,
   priorityViewMode,
@@ -8378,6 +8434,8 @@ return [
     setThemeColor(
       DEFAULT_THEME_COLOR
     );
+
+    setThemeId(DEFAULT_THEME_ID);
   
     setDarkMode(false);
     setDayEndTime("18:00");
@@ -9054,6 +9112,8 @@ userPlanningProfile={userPlanningProfile}
 {selectedView === "settings" && (
   <SettingsView
     darkMode={darkMode}
+    themeId={themeId}
+    setThemeId={updateTheme}
     userRole={userRole}
     setUserRole={updateUserRole}
     enableAppSuggestions={enableAppSuggestions}
