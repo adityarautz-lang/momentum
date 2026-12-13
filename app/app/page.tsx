@@ -16,6 +16,10 @@ import Sidebar from "@/components/Sidebar";
 import SettingsView from "@/components/SettingsView";
 import Toast from "@/components/Toast";
 import { DEFAULT_THEME_ID, getThemeById } from "@/lib/themes";
+import RoutineStrip, {
+  type RoutineItem,
+  type RoutineLog,
+} from "@/components/RoutineStrip";
 import FirecrackerLayer from "@/components/Firecracker";
 
 import type {
@@ -1637,6 +1641,11 @@ useState<any[]>([]);
   const [themeColor, setThemeColor] = useState(DEFAULT_THEME_COLOR);
   const [darkMode, setDarkMode] = useState(false);
   const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
+const [routineItems, setRoutineItems] = useState<RoutineItem[]>([]);
+const [routineLog, setRoutineLog] = useState<RoutineLog>({
+  date: "",
+  handled: [],
+});
 const [selectedView, setSelectedView] = useState("today");
 const [todayTaskSortMode, setTodayTaskSortMode] =
   useState<SortMode>("date");
@@ -1749,6 +1758,10 @@ const lastAppliedServerStateSignatureRef =
       themeId:
         state.themeId ??
         DEFAULT_THEME_ID,
+      routineItems:
+        state.routineItems ?? [],
+      routineLog:
+        state.routineLog ?? null,
       todayTaskSortMode:
         state.todayTaskSortMode ??
         "date",
@@ -2727,6 +2740,8 @@ setUpcomingViewMode("calendar");
 setEnableAppSuggestions(true);
 setEnableAutoPriority(true);
 setEnableClipboardAssist(true);
+setRoutineItems([]);
+setRoutineLog({ date: "", handled: [] });
 
 setDayEndTime("18:00");
 setUserRole("");
@@ -2916,6 +2931,38 @@ setThemeColor(
 
 setThemeId(
   getThemeById(parsed.themeId).id
+);
+
+setRoutineItems(
+  Array.isArray(parsed.routineItems)
+    ? parsed.routineItems
+        .filter(
+          (item: any) =>
+            item &&
+            typeof item.id === "string" &&
+            typeof item.title === "string"
+        )
+        .map((item: any) => ({
+          id: item.id,
+          title: item.title,
+          days: Array.isArray(item.days)
+            ? item.days.filter(
+                (day: any) =>
+                  Number.isInteger(day) &&
+                  day >= 0 &&
+                  day <= 6
+              )
+            : [0, 1, 2, 3, 4, 5, 6],
+        }))
+    : []
+);
+
+setRoutineLog(
+  parsed.routineLog &&
+    typeof parsed.routineLog.date === "string" &&
+    Array.isArray(parsed.routineLog.handled)
+    ? parsed.routineLog
+    : { date: "", handled: [] }
 );
 
 setTodayTaskSortMode(
@@ -3369,6 +3416,8 @@ useEffect(() => {
     darkMode,
     themeColor,
     themeId,
+    routineItems,
+    routineLog,
     todayTaskSortMode,
     todayTaskGroupMode,
     priorityViewMode,
@@ -3645,6 +3694,8 @@ useEffect(() => {
   darkMode,
   themeColor,
   themeId,
+  routineItems,
+  routineLog,
   todayTaskSortMode,
   todayTaskGroupMode,
   priorityViewMode,
@@ -4217,6 +4268,90 @@ boostCacheKey,
         prev.filter((firecracker) => firecracker.id !== id)
       );
     }, 1000);
+  };
+
+  const updateRoutineItems = (next: RoutineItem[]) => {
+    markLocalChangesPending();
+    setRoutineItems(next);
+  };
+
+  const skipRoutineItems = (ids: string[]) => {
+    const today = getTodayDate();
+
+    markLocalChangesPending();
+
+    setRoutineLog((previous) => ({
+      date: today,
+      handled: Array.from(
+        new Set([
+          ...(previous.date === today ? previous.handled : []),
+          ...ids,
+        ])
+      ),
+    }));
+  };
+
+  const addRoutineTasks = (items: RoutineItem[]) => {
+    if (items.length === 0) return;
+
+    const categoryTitle = categories.some(
+      (category) =>
+        category.title === selectedCategory && category.title !== "-"
+    )
+      ? selectedCategory
+      : categories.find((category) => category.title !== "-")?.title;
+
+    if (!categoryTitle) {
+      setArchiveToast("Create a category before adding routine tasks.");
+      window.setTimeout(() => setArchiveToast(""), 2500);
+      return;
+    }
+
+    const createdAt = new Date().toISOString();
+
+    const newTasks = items.map((item) => ({
+      id: crypto.randomUUID(),
+      title: item.title,
+      isBacklog: false,
+      whyThisMatters: "",
+      whySuggestions: [],
+      selectedWhyIndex: 0,
+      priority: "Medium" as Priority,
+      dueDate: getTodayDate(),
+      suggestedDueDate: undefined,
+      notes: "",
+      status: "Not started",
+      tags: [],
+      recurrence: "none" as RecurrenceFrequency,
+      recurringSeriesId: undefined,
+      subtasks: [],
+      aiReason: "",
+      aiConfidence: 0.5,
+      completed: false,
+      createdAt,
+    }));
+
+    markLocalChangesPending();
+
+    setCategories((previousCategories) =>
+      previousCategories.map((category) =>
+        category.title === categoryTitle
+          ? { ...category, tasks: [...newTasks, ...category.tasks] }
+          : category
+      )
+    );
+
+    newTasks.forEach((task) => markTaskAsNew(task.id));
+    skipRoutineItems(items.map((item) => item.id));
+
+    setArchiveToast(
+      `Added ${newTasks.length} routine ${
+        newTasks.length === 1 ? "task" : "tasks"
+      } to today.`
+    );
+    window.setTimeout(() => setArchiveToast(""), 2500);
+
+    anchorTaskListSoon();
   };
 
   const markTaskAsNew = (taskId: string) => {
@@ -8436,6 +8571,8 @@ return [
     );
 
     setThemeId(DEFAULT_THEME_ID);
+    setRoutineItems([]);
+    setRoutineLog({ date: "", handled: [] });
   
     setDarkMode(false);
     setDayEndTime("18:00");
@@ -8955,6 +9092,11 @@ newlyAddedTaskIds={newlyAddedTaskIds}
             refreshLatestStatus={refreshLatestStatus}
 isRefreshingStatus={isRefreshingStatus}
 userPlanningProfile={userPlanningProfile}
+routineItems={routineItems}
+setRoutineItems={updateRoutineItems}
+routineLog={routineLog}
+addRoutineTasks={addRoutineTasks}
+skipRoutineItems={skipRoutineItems}
 />
             )}
 
@@ -9698,6 +9840,11 @@ archiveCompletedToday,
 refreshLatestStatus,
 isRefreshingStatus,
 userPlanningProfile,
+routineItems,
+setRoutineItems,
+routineLog,
+addRoutineTasks,
+skipRoutineItems,
 }: any) {
 const [showMorningBrief, setShowMorningBrief] =
 useState(false);
@@ -10055,6 +10202,16 @@ className="grid grid-cols-3 gap-3"
                   />
                 </div>
               </header>
+
+              <RoutineStrip
+                darkMode={darkMode}
+                today={getTodayDate()}
+                items={routineItems}
+                setItems={setRoutineItems}
+                log={routineLog}
+                onAdd={addRoutineTasks}
+                onSkip={skipRoutineItems}
+              />
 
               {/* Add task */}
               <section
