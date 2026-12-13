@@ -23,6 +23,9 @@ export type Task = {
   completedAt?: string;
   category?: string;
 
+  // Where the task was captured from, e.g. a Slack message link.
+  sourceUrl?: string;
+
   // Manual position within a priority group (set by drag and drop).
   priorityOrder?: number;
 };

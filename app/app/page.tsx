@@ -72,6 +72,7 @@ import {
 
 import {
   Calendar,
+  ExternalLink,
   CheckCircle2,
   Circle,
   Clock3,
@@ -427,10 +428,26 @@ const DEFAULT_THEME_COLOR = "#0B6EFF";
 type Subtask = {
   id: string;
   title: string;
+  /** Where this came from, such as a Slack message link. */
+  sourceUrl?: string;
   completed: boolean;
   dueDate?: string;
   createdAt: string;
 };
+
+/** Short label for a captured source link, e.g. "Slack" or "jira.com". */
+const getSourceLabel = (url: string) => {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    if (host.endsWith("slack.com")) return "Slack";
+    return host;
+  } catch {
+    return "source";
+  }
+};
+
+const isSafeSourceUrl = (url: unknown): url is string =>
+  typeof url === "string" && /^https?:\/\//i.test(url);
 
 const getTaskSubtasks = (task: any): Subtask[] => {
   return Array.isArray(task.subtasks) ? task.subtasks : [];
@@ -1694,6 +1711,7 @@ const [selectedCategory, setSelectedCategory] = useState("");
     useState(false);
 const [showDueReminderPopup, setShowDueReminderPopup] = useState(false);
 const [extractInput, setExtractInput] = useState("");
+const [extractSourceUrl, setExtractSourceUrl] = useState("");
 const [extractLoading, setExtractLoading] = useState(false);
 const [extractError, setExtractError] = useState("");
 const [extractedTasks, setExtractedTasks] = useState<ExtractedTaskSuggestion[]>(
@@ -3157,6 +3175,13 @@ user?.id,
 hasCompletedTutorial,
 ]);
 
+/* A captured source link only belongs to the text it arrived with. */
+useEffect(() => {
+  if (!extractInput.trim()) {
+    setExtractSourceUrl("");
+  }
+}, [extractInput]);
+
 /*
  * Receives text from the Momentuhm browser extension.
  *
@@ -3169,19 +3194,22 @@ useEffect(() => {
   if (!isLoaded) return;
   if (!user?.id) return;
 
-  const prefix = "#momentuhm-extract=";
-
   const receiveExtensionText = () => {
     const hash = window.location.hash;
 
-    if (!hash.startsWith(prefix)) return;
+    if (!hash.startsWith("#momentuhm-extract=")) return;
 
+    /*
+     * Format: #momentuhm-extract=<text>&momentuhm-source=<url>
+     * Both values are percent-encoded, so "&" only separates them.
+     */
     let text = "";
+    let source = "";
 
     try {
-      text = decodeURIComponent(
-        hash.slice(prefix.length)
-      );
+      const params = new URLSearchParams(hash.slice(1));
+      text = params.get("momentuhm-extract") || "";
+      source = params.get("momentuhm-source") || "";
     } catch {
       text = "";
     }
@@ -3197,6 +3225,9 @@ useEffect(() => {
 
     setSelectedView("today");
     setExtractInput(text.slice(0, 20000));
+    setExtractSourceUrl(
+      isSafeSourceUrl(source) ? source.slice(0, 2000) : ""
+    );
     setIsExtractModalOpen(true);
   };
 
@@ -6092,6 +6123,9 @@ boostCacheKey,
   
                       aiConfidence:
                         task.confidence,
+
+                      sourceUrl:
+                        extractSourceUrl || undefined,
   
                       tags:
                         normalizeTaskTags(
@@ -6212,6 +6246,7 @@ boostCacheKey,
                     ? suggestDueDate(title)
                     : undefined,
                   notes: sourceText === title ? "" : sourceText,
+                  sourceUrl: extractSourceUrl || undefined,
                   status: "Not started",
                   tags: [],
                   recurrence: "none" as RecurrenceFrequency,
@@ -6328,6 +6363,7 @@ boostCacheKey,
       dueDate: undefined,
       suggestedDueDate: suggestedDates[0] || undefined,
       notes: "Created from extracted action items.",
+      sourceUrl: extractSourceUrl || undefined,
       status: "Not started" as TaskStatus,
       tags: [],
       subtasks: selectedTasks.map(
@@ -6336,6 +6372,7 @@ boostCacheKey,
           title: task.title,
           completed: false,
           dueDate: task.suggestedDueDate || undefined,
+          sourceUrl: extractSourceUrl || undefined,
           createdAt,
         })
       ),
@@ -9518,6 +9555,7 @@ clipboardCandidate && (
     toggleExtractedTask={toggleExtractedTask}
     addSelectedExtractedTasks={addSelectedExtractedTasks}
     addExtractInputAsTask={addExtractInputAsTask}
+    extractSourceUrl={extractSourceUrl}
     addSelectedExtractedTasksAsSubtasks={
       addSelectedExtractedTasksAsSubtasks
     }
@@ -12272,6 +12310,24 @@ title="Edit task status"
                       >
                         {subtask.title}
                       </button>
+
+                      {isSafeSourceUrl(subtask.sourceUrl) && (
+                        <a
+                          href={subtask.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(event) => event.stopPropagation()}
+                          title={`Open in ${getSourceLabel(subtask.sourceUrl)}`}
+                          aria-label={`Open ${subtask.title} in ${getSourceLabel(subtask.sourceUrl)}`}
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] transition ${
+                            darkMode
+                              ? "text-blue-300 hover:bg-white/[0.08]"
+                              : "text-blue-600 hover:bg-blue-50"
+                          }`}
+                        >
+                          <ExternalLink size={12} strokeWidth={1.8} />
+                        </a>
+                      )}
 
                       {subtaskDate && (
                         <span
@@ -24405,6 +24461,7 @@ function ExtractTasksModal({
   addSelectedExtractedTasks,
   addSelectedExtractedTasksAsSubtasks,
   addExtractInputAsTask,
+  extractSourceUrl,
   darkMode,
 }: any) {
   const [parentTaskName, setParentTaskName] = useState("");
@@ -24543,6 +24600,18 @@ function ExtractTasksModal({
                   : "border-[#DEDED9] bg-transparent text-[#181818] placeholder:text-[#AAA9A4] focus:border-[#999994]"
               }`}
             />
+
+            {extractSourceUrl && (
+              <p
+                className={`mt-2 flex items-center gap-1.5 text-[11px] font-[600] ${
+                  darkMode ? "text-white/55" : "text-[#667085]"
+                }`}
+              >
+                <ExternalLink size={11} strokeWidth={2} />
+                Link to {getSourceLabel(extractSourceUrl)} will be saved with
+                the task
+              </p>
+            )}
 
             {extractError && (
               <div
@@ -26464,6 +26533,24 @@ const restoreTask = () => {
                   />
                 </div>
 
+                {/* Source link captured from the browser extension */}
+                {isSafeSourceUrl(selectedTask.sourceUrl) && (
+                  <a
+                    href={selectedTask.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="task-source-link"
+                    className={`flex items-center gap-2 rounded-[9px] border px-3 py-2 text-[12px] font-[650] transition ${
+                      darkMode
+                        ? "border-blue-300/20 text-blue-200 hover:bg-white/[0.06]"
+                        : "border-blue-200 bg-blue-50/60 text-blue-700 hover:bg-blue-50"
+                    }`}
+                  >
+                    <ExternalLink size={13} strokeWidth={2} />
+                    Open in {getSourceLabel(selectedTask.sourceUrl)}
+                  </a>
+                )}
+
                 {/* Notes */}
                 <div>
                   <label htmlFor="task-notes" className={fieldLabelClass}>
@@ -26904,6 +26991,24 @@ const restoreTask = () => {
                             >
                               {step.title}
                             </button>
+                            )}
+
+                            {isSafeSourceUrl(step.sourceUrl) && (
+                              <a
+                                href={step.sourceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid="subtask-source-link"
+                                title={`Open in ${getSourceLabel(step.sourceUrl)}`}
+                                aria-label={`Open ${step.title} in ${getSourceLabel(step.sourceUrl)}`}
+                                className={`flex h-8 w-8 items-center justify-center rounded-[6px] transition ${
+                                  darkMode
+                                    ? "text-blue-300 hover:bg-white/[0.06]"
+                                    : "text-blue-600 hover:bg-blue-50"
+                                }`}
+                              >
+                                <ExternalLink size={13} strokeWidth={1.8} />
+                              </a>
                             )}
 
                             <button
