@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Momentuhm quick capture",
+  "version": "1.0.0",
+  "description": "Send selected text, links or any page to Momentuhm and turn it into tasks.",
+  "permissions": ["contextMenus", "activeTab", "scripting"],
+  "host_permissions": ["https://www.momentuhm.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Send to Momentuhm",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+M",
+        "mac": "Alt+Shift+M"
+      },
+      "description": "Send the selection (or this page) to Momentuhm"
+    }
+  }
+}

@@ -3158,6 +3158,64 @@ hasCompletedTutorial,
 ]);
 
 /*
+ * Receives text from the Momentuhm browser extension.
+ *
+ * The extension opens /app#momentuhm-extract=<text>. The text
+ * lives in the hash so it is never sent to a server or logged.
+ * It is read once, removed from the URL, and used to prefill
+ * the Extract action items modal.
+ */
+useEffect(() => {
+  if (!isLoaded) return;
+  if (!user?.id) return;
+
+  const prefix = "#momentuhm-extract=";
+
+  const receiveExtensionText = () => {
+    const hash = window.location.hash;
+
+    if (!hash.startsWith(prefix)) return;
+
+    let text = "";
+
+    try {
+      text = decodeURIComponent(
+        hash.slice(prefix.length)
+      );
+    } catch {
+      text = "";
+    }
+
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname +
+        window.location.search
+    );
+
+    if (!text.trim()) return;
+
+    setSelectedView("today");
+    setExtractInput(text.slice(0, 20000));
+    setIsExtractModalOpen(true);
+  };
+
+  receiveExtensionText();
+
+  window.addEventListener(
+    "hashchange",
+    receiveExtensionText
+  );
+
+  return () => {
+    window.removeEventListener(
+      "hashchange",
+      receiveExtensionText
+    );
+  };
+}, [isLoaded, user?.id]);
+
+/*
 * Opens the tutorial manually through
 * the "How it works" button.
 */
