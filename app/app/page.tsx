@@ -26029,9 +26029,29 @@ const restoreTask = () => {
               <div className="space-y-4">
                 {/* Title */}
                 <div>
-                  <label htmlFor="task-title" className={fieldLabelClass}>
-                    Title
-                  </label>
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="task-title" className={fieldLabelClass}>
+                      Title
+                    </label>
+
+                    {isSafeSourceUrl(selectedTask.sourceUrl) && (
+                      <a
+                        href={selectedTask.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="task-source-link"
+                        title={selectedTask.sourceUrl}
+                        className={`mb-1.5 inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[11px] font-[700] transition ${
+                          darkMode
+                            ? "text-blue-300 hover:bg-white/[0.08]"
+                            : "text-blue-700 hover:bg-blue-50"
+                        }`}
+                      >
+                        <ExternalLink size={12} strokeWidth={2} />
+                        Open in {getSourceLabel(selectedTask.sourceUrl)}
+                      </a>
+                    )}
+                  </div>
 
                   <input
                     id="task-title"
@@ -26534,24 +26554,6 @@ const restoreTask = () => {
                     className={`min-h-[70px] resize-none rounded-[9px] py-2.5 leading-5 ${fieldClass}`}
                   />
                 </div>
-
-                {/* Source link captured from the browser extension */}
-                {isSafeSourceUrl(selectedTask.sourceUrl) && (
-                  <a
-                    href={selectedTask.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="task-source-link"
-                    className={`flex items-center gap-2 rounded-[9px] border px-3 py-2 text-[12px] font-[650] transition ${
-                      darkMode
-                        ? "border-blue-300/20 text-blue-200 hover:bg-white/[0.06]"
-                        : "border-blue-200 bg-blue-50/60 text-blue-700 hover:bg-blue-50"
-                    }`}
-                  >
-                    <ExternalLink size={13} strokeWidth={2} />
-                    Open in {getSourceLabel(selectedTask.sourceUrl)}
-                  </a>
-                )}
 
                 {/* Notes */}
                 <div>
