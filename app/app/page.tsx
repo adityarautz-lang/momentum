@@ -435,6 +435,10 @@ type Subtask = {
   createdAt: string;
 };
 
+/** Pasted text shorter or longer than this is not extracted automatically. */
+const AUTO_EXTRACT_MIN_CHARS = 25;
+const AUTO_EXTRACT_MAX_CHARS = 12000;
+
 /** Short label for a captured source link, e.g. "Slack" or "jira.com". */
 const getSourceLabel = (url: string) => {
   try {
@@ -1712,6 +1716,9 @@ const [selectedCategory, setSelectedCategory] = useState("");
 const [showDueReminderPopup, setShowDueReminderPopup] = useState(false);
 const [extractInput, setExtractInput] = useState("");
 const [extractSourceUrl, setExtractSourceUrl] = useState("");
+const extractTasksFromTextRef = useRef<
+  ((sourceText?: string) => Promise<void>) | null
+>(null);
 const [extractLoading, setExtractLoading] = useState(false);
 const [extractError, setExtractError] = useState("");
 const [extractedTasks, setExtractedTasks] = useState<ExtractedTaskSuggestion[]>(
@@ -3173,6 +3180,83 @@ isLoaded,
 isUserLoaded,
 user?.id,
 hasCompletedTutorial,
+]);
+
+/*
+ * Paste anywhere to extract.
+ *
+ * Pressing Cmd/Ctrl+V while nothing is focused in a text field opens
+ * Extract action items with the pasted text. A paste the user performs
+ * is delivered to the page by every browser without a permission
+ * prompt, unlike reading the clipboard directly.
+ */
+useEffect(() => {
+  if (!isLoaded) return;
+  if (!user?.id) return;
+
+  const handlePaste = (event: ClipboardEvent) => {
+    if (event.defaultPrevented) return;
+
+    // The user is typing somewhere, so leave the paste alone.
+    const target = event.target as HTMLElement | null;
+
+    if (
+      target &&
+      (target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+    ) {
+      return;
+    }
+
+    // Another dialog or the tutorial is on screen.
+    if (
+      isExtractModalOpen ||
+      isEditModalOpen ||
+      isTutorialOpen ||
+      document.querySelector('[role="dialog"], [aria-modal="true"]')
+    ) {
+      return;
+    }
+
+    const text = (event.clipboardData?.getData("text/plain") || "").trim();
+
+    // Images and files have no text, so do nothing for them.
+    if (!text) return;
+
+    event.preventDefault();
+
+    setSelectedView("today");
+    setExtractSourceUrl("");
+    setExtractedTasks([]);
+    setExtractError("");
+    setExtractInput(text.slice(0, 20000));
+    setIsExtractModalOpen(true);
+
+    /*
+     * Run extraction straight away so the task list is waiting.
+     * It costs one AI call, so only text that looks like real
+     * content triggers it. Anything shorter just pre-fills the
+     * box and waits for the user to press Extract.
+     */
+    if (
+      text.length >= AUTO_EXTRACT_MIN_CHARS &&
+      text.length <= AUTO_EXTRACT_MAX_CHARS
+    ) {
+      void extractTasksFromTextRef.current?.(text);
+    }
+  };
+
+  document.addEventListener("paste", handlePaste);
+
+  return () => {
+    document.removeEventListener("paste", handlePaste);
+  };
+}, [
+  isLoaded,
+  user?.id,
+  isExtractModalOpen,
+  isEditModalOpen,
+  isTutorialOpen,
 ]);
 
 /* A captured source link only belongs to the text it arrived with. */
@@ -5450,6 +5534,8 @@ boostCacheKey,
   };
   
   
+  extractTasksFromTextRef.current = extractTasksFromText;
+
   const dismissClipboardCandidate =
   () => {
     const normalizedText =
