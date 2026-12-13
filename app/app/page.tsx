@@ -6150,6 +6150,99 @@ boostCacheKey,
     };
 
   /*
+   * Fallback for when extraction finds nothing: adds the source
+   * text as a single task. The first line becomes the title and
+   * the full text is kept in the notes so no context is lost.
+   */
+  const addExtractInputAsTask = () => {
+    const sourceText = extractInput.trim();
+
+    if (!sourceText) {
+      setExtractError("Paste some text first.");
+      return;
+    }
+
+    const categoryTitle = categories.some(
+      (category) =>
+        category.title === selectedCategory && category.title !== "-"
+    )
+      ? selectedCategory
+      : categories.find((category) => category.title !== "-")?.title;
+
+    if (!categoryTitle) {
+      setExtractError("Create a category before adding a task.");
+      return;
+    }
+
+    const firstLine =
+      sourceText
+        .split("\n")
+        .map((line) => line.trim())
+        .find(Boolean) || sourceText;
+
+    const MAX_TITLE = 140;
+
+    const title =
+      firstLine.length > MAX_TITLE
+        ? `${firstLine.slice(0, MAX_TITLE - 1).trimEnd()}…`
+        : firstLine;
+
+    const taskId = crypto.randomUUID();
+
+    markLocalChangesPending();
+
+    setCategories((previousCategories) =>
+      previousCategories.map((category) =>
+        category.title === categoryTitle
+          ? {
+              ...category,
+              tasks: [
+                {
+                  id: taskId,
+                  title,
+                  isBacklog: false,
+                  whyThisMatters: "",
+                  whySuggestions: [],
+                  selectedWhyIndex: 0,
+                  priority: (enableAutoPriority
+                    ? inferPriority(title)
+                    : "Medium") as Priority,
+                  dueDate: undefined,
+                  suggestedDueDate: enableAppSuggestions
+                    ? suggestDueDate(title)
+                    : undefined,
+                  notes: sourceText === title ? "" : sourceText,
+                  status: "Not started",
+                  tags: [],
+                  recurrence: "none" as RecurrenceFrequency,
+                  recurringSeriesId: undefined,
+                  subtasks: [],
+                  aiReason: "",
+                  aiConfidence: 0.5,
+                  completed: false,
+                  createdAt: new Date().toISOString(),
+                },
+                ...category.tasks,
+              ],
+            }
+          : category
+      )
+    );
+
+    markTaskAsNew(taskId);
+
+    setArchiveToast("Added as a task");
+    window.setTimeout(() => setArchiveToast(""), 2200);
+
+    setIsExtractModalOpen(false);
+    setNewTask("");
+    setExtractInput("");
+    setExtractedTasks([]);
+    setExtractError("");
+    anchorTaskListSoon();
+  };
+
+  /*
    * Adds every selected extracted task as a subtask of a
    * single, user-named parent task.
    */
@@ -9424,6 +9517,7 @@ clipboardCandidate && (
     extractTasksFromText={extractTasksFromText}
     toggleExtractedTask={toggleExtractedTask}
     addSelectedExtractedTasks={addSelectedExtractedTasks}
+    addExtractInputAsTask={addExtractInputAsTask}
     addSelectedExtractedTasksAsSubtasks={
       addSelectedExtractedTasksAsSubtasks
     }
@@ -24310,6 +24404,7 @@ function ExtractTasksModal({
   toggleExtractedTask,
   addSelectedExtractedTasks,
   addSelectedExtractedTasksAsSubtasks,
+  addExtractInputAsTask,
   darkMode,
 }: any) {
   const [parentTaskName, setParentTaskName] = useState("");
@@ -24457,7 +24552,23 @@ function ExtractTasksModal({
                     : "border-[#181818]/35 text-[#555550]"
                 }`}
               >
-                {extractError}
+                <p>{extractError}</p>
+
+                {extractedTasks.length === 0 &&
+                  !extractLoading &&
+                  extractInput.trim() && (
+                    <button
+                      type="button"
+                      onClick={addExtractInputAsTask}
+                      className={`mt-2 inline-flex h-8 items-center rounded-[8px] border px-3 text-[12px] font-[700] transition active:scale-[0.98] ${
+                        darkMode
+                          ? "border-white/[0.18] text-white hover:bg-white/[0.08]"
+                          : "border-[#181818] text-[#181818] hover:bg-[#181818] hover:text-white"
+                      }`}
+                    >
+                      Add as a task as is
+                    </button>
+                  )}
               </div>
             )}
 
