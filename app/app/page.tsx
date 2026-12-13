@@ -12311,6 +12311,7 @@ title="Edit task status"
                         {subtask.title}
                       </button>
 
+                      <div className="flex shrink-0 items-center gap-1.5">
                       {isSafeSourceUrl(subtask.sourceUrl) && (
                         <a
                           href={subtask.sourceUrl}
@@ -12341,6 +12342,7 @@ title="Edit task status"
                           {subtaskDate}
                         </span>
                       )}
+                      </div>
                     </div>
                   );
                 }
@@ -26877,7 +26879,11 @@ const restoreTask = () => {
                             transition={{
                               duration: 0.16,
                             }}
-                            className={`relative grid min-h-[50px] grid-cols-[26px_32px_minmax(0,1fr)_32px_32px] items-start gap-1.5 border-b px-2 py-2 last:border-b-0 ${dividerClass} ${
+                            className={`relative grid min-h-[50px] ${
+                              isSafeSourceUrl(step.sourceUrl)
+                                ? "grid-cols-[26px_32px_minmax(0,1fr)_32px_32px_32px]"
+                                : "grid-cols-[26px_32px_minmax(0,1fr)_32px_32px]"
+                            } items-start gap-1.5 border-b px-2 py-2 last:border-b-0 ${dividerClass} ${
                               isDragging
                                 ? darkMode
                                   ? "bg-white/[0.045]"
