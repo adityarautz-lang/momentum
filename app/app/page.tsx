@@ -464,6 +464,44 @@ const getSourceLabel = (url: string) => {
   }
 };
 
+/*
+ * Streak helpers. Weekends never break a streak: a Saturday or Sunday
+ * without completions is skipped, but one with completions still counts.
+ */
+const isWeekendDate = (date: Date) =>
+  date.getDay() === 0 || date.getDay() === 6;
+
+const countCurrentStreak = (
+  completedKeys: Set<string>,
+  keyOf: (date: Date) => string,
+  from: Date = new Date()
+) => {
+  const cursor = new Date(from);
+  cursor.setHours(0, 0, 0, 0);
+
+  if (
+    !completedKeys.has(keyOf(cursor)) &&
+    !isWeekendDate(cursor)
+  ) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  let streak = 0;
+  let guard = 0;
+
+  while (guard++ < 5000) {
+    if (completedKeys.has(keyOf(cursor))) {
+      streak += 1;
+    } else if (!isWeekendDate(cursor)) {
+      break;
+    }
+
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  return streak;
+};
+
 const isSafeSourceUrl = (url: unknown): url is string =>
   typeof url === "string" && /^https?:\/\//i.test(url);
 
@@ -13700,6 +13738,9 @@ categoryCounts
         )
       ).sort();
 
+    const completedDateSet =
+      new Set(completedDateKeys);
+
     let longestStreak = 0;
     let runningStreak = 0;
     let previousDate:
@@ -13722,6 +13763,18 @@ categoryCounts
             expectedDate.getDate() + 1
           );
 
+          /* Skip empty weekend days. */
+          while (
+            isWeekendDate(expectedDate) &&
+            !completedDateSet.has(
+              getLocalDateKey(expectedDate)
+            )
+          ) {
+            expectedDate.setDate(
+              expectedDate.getDate() + 1
+            );
+          }
+
           runningStreak =
             getLocalDateKey(
               expectedDate
@@ -13739,43 +13792,12 @@ categoryCounts
       }
     );
 
-    const completedDateSet =
-      new Set(completedDateKeys);
-
-    const streakCursor =
-      new Date(today);
-
-    /*
-     * A streak remains current when the
-     * most recent completion was yesterday.
-     */
-    if (
-      !completedDateSet.has(
-        getLocalDateKey(
-          streakCursor
-        )
-      )
-    ) {
-      streakCursor.setDate(
-        streakCursor.getDate() - 1
+    const currentStreak =
+      countCurrentStreak(
+        completedDateSet,
+        getLocalDateKey,
+        today
       );
-    }
-
-    let currentStreak = 0;
-
-    while (
-      completedDateSet.has(
-        getLocalDateKey(
-          streakCursor
-        )
-      )
-    ) {
-      currentStreak += 1;
-
-      streakCursor.setDate(
-        streakCursor.getDate() - 1
-      );
-    }
 
     return {
       totalClosed,
@@ -17236,32 +17258,10 @@ const completionDates =
   );
 });
 
-const cursor =
-  new Date();
-
-if (
-  !completionDates.has(
-    getLocalDateKey(cursor)
-  )
-) {
-  cursor.setDate(
-    cursor.getDate() - 1
-  );
-}
-
-let streak = 0;
-
-while (
-  completionDates.has(
-    getLocalDateKey(cursor)
-  )
-) {
-  streak += 1;
-
-  cursor.setDate(
-    cursor.getDate() - 1
-  );
-}
+const streak = countCurrentStreak(
+  completionDates,
+  getLocalDateKey
+);
 
 return streak;
 }, [
