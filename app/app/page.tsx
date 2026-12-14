@@ -1874,8 +1874,16 @@ const lastAppliedServerStateSignatureRef =
         true,
       archive:
         state.archive ?? [],
+      /*
+       * Compare the slimmed form on both sides. The database may
+       * return object keys in a different order than they were
+       * written, which would otherwise look like a change and
+       * trigger a save right after every load.
+       */
       insightsHistory:
-        state.insightsHistory ?? [],
+        compactInsightsHistory(
+          state.insightsHistory ?? []
+        ),
       completedToday:
         state.completedToday ?? [],
       dayEndTime:
@@ -1887,7 +1895,9 @@ const lastAppliedServerStateSignatureRef =
       manualFocusTaskIds:
         state.manualFocusTaskIds ?? [],
       planningEvents:
-        state.planningEvents ?? [],
+        capPlanningEvents(
+          state.planningEvents ?? []
+        ),
       userPlanningProfile:
         state.userPlanningProfile ?? {},
       hasCompletedTutorial:
