@@ -14,6 +14,11 @@ import MomentuhmIllustration, {
 
 import Sidebar from "@/components/Sidebar";
 import SettingsView from "@/components/SettingsView";
+import { reportStateSize } from "@/utils/stateSize";
+import {
+  capPlanningEvents,
+  compactInsightsHistory,
+} from "@/utils/stateCompact";
 import Toast from "@/components/Toast";
 import { DEFAULT_THEME_ID, getThemeById } from "@/lib/themes";
 import RoutineStrip, {
@@ -1913,6 +1918,21 @@ const saveInFlightRef =
 useRef(false);
 
 /*
+ * Signature of the state the server currently holds (as far
+ * as this browser knows). Used to skip saves that would upload
+ * identical content.
+ */
+const lastSavedSignatureRef =
+useRef<string | null>(null);
+
+/*
+ * Time of the last focus-triggered refresh, to avoid
+ * downloading the full state on every tab switch.
+ */
+const lastSilentRefreshAtRef =
+useRef(0);
+
+/*
 * Identifies the newest local state change.
 * An older save must not mark a newer change as synced.
 */
@@ -3604,6 +3624,18 @@ if (!isLoaded) return;
 if (!user?.id) return;
 
 const refreshSilently = () => {
+  const now = Date.now();
+
+  /* At most one background refresh per minute. */
+  if (
+    now - lastSilentRefreshAtRef.current <
+    60000
+  ) {
+    return;
+  }
+
+  lastSilentRefreshAtRef.current = now;
+
   void refreshLatestStatus(
     false
   );
@@ -3658,7 +3690,7 @@ useEffect(() => {
   if (!isLoaded) return;
   if (!user?.id) return;
 
-  const stateToPersist = {
+  const rawState = {
     categories,
     darkMode,
     themeColor,
@@ -3684,6 +3716,51 @@ useEffect(() => {
     hasCompletedTutorial,
   };
 
+  /*
+   * What is actually uploaded: Insights history is slimmed and
+   * the planning-event log is capped (see utils/stateCompact.ts).
+   */
+  const stateToPersist = {
+    ...rawState,
+    insightsHistory:
+      compactInsightsHistory(
+        insightsHistory
+      ) as typeof insightsHistory,
+    planningEvents:
+      capPlanningEvents(
+        planningEvents
+      ) as typeof planningEvents,
+  };
+
+  /*
+   * Diagnostic hook: run momentuhmStateSize() in the browser
+   * console to see which parts of the saved state are largest.
+   */
+  (window as any).momentuhmStateSize =
+    () => reportStateSize(stateToPersist);
+
+  /* Downloads the full, untrimmed local state as a JSON backup. */
+  (window as any).momentuhmBackup =
+    () => {
+      const url = URL.createObjectURL(
+        new Blob(
+          [JSON.stringify(rawState)],
+          { type: "application/json" }
+        )
+      );
+
+      const link =
+        document.createElement("a");
+
+      link.href = url;
+      link.download = `momentuhm-backup-${new Date()
+        .toISOString()
+        .slice(0, 10)}.json`;
+      link.click();
+
+      URL.revokeObjectURL(url);
+    };
+
   const currentStateSignature =
     createPersistedStateSignature(
       stateToPersist
@@ -3703,6 +3780,9 @@ useEffect(() => {
     lastAppliedServerStateSignatureRef.current ===
       currentStateSignature
   ) {
+    lastSavedSignatureRef.current =
+      currentStateSignature;
+
     lastAppliedServerStateSignatureRef.current =
       null;
 
@@ -3722,6 +3802,31 @@ useEffect(() => {
   ) {
     lastAppliedServerStateSignatureRef.current =
       null;
+
+    localChangesPendingRef.current =
+      false;
+
+    return;
+  }
+
+  /*
+   * Nothing to upload: the content equals what the server
+   * already has and no save is running.
+   */
+  if (
+    lastSavedSignatureRef.current ===
+      currentStateSignature &&
+    !saveInFlightRef.current
+  ) {
+    if (
+      saveTimerRef.current !== null
+    ) {
+      window.clearTimeout(
+        saveTimerRef.current
+      );
+
+      saveTimerRef.current = null;
+    }
 
     localChangesPendingRef.current =
       false;
@@ -3819,6 +3924,9 @@ useEffect(() => {
 
         revisionConflictRef.current =
           false;
+
+        lastSavedSignatureRef.current =
+          currentStateSignature;
 
         retryAttempt = 0;
 
@@ -13498,6 +13606,7 @@ categoryCounts
           task.notes,
           task.whyThisMatters,
           task.aiReason,
+          task.typeText,
         ]
           .filter(Boolean)
           .join(" ")

@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { gunzipSync } from "node:zlib";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 const getSafeRevision = (
@@ -96,8 +97,26 @@ export async function POST(
   };
 
   try {
-    body =
-      await request.json();
+    if (
+      request.headers.get(
+        "x-body-encoding"
+      ) === "gzip"
+    ) {
+      const compressed =
+        Buffer.from(
+          await request.arrayBuffer()
+        );
+
+      body = JSON.parse(
+        gunzipSync(compressed, {
+          maxOutputLength:
+            25 * 1024 * 1024,
+        }).toString("utf8")
+      );
+    } else {
+      body =
+        await request.json();
+    }
   } catch {
     return NextResponse.json(
       {

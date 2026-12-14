@@ -36,6 +36,35 @@ const readErrorMessage = async (
   }
 };
 
+const gzipText = async (
+  text: string
+): Promise<Blob | null> => {
+  if (
+    typeof CompressionStream ===
+    "undefined"
+  ) {
+    return null;
+  }
+
+  try {
+    const stream = new Blob([
+      text,
+    ])
+      .stream()
+      .pipeThrough(
+        new CompressionStream(
+          "gzip"
+        )
+      );
+
+    return await new Response(
+      stream
+    ).blob();
+  } catch {
+    return null;
+  }
+};
+
 export const saveState = async (
   _userId: string,
   state: AppState,
@@ -44,18 +73,35 @@ export const saveState = async (
   let response: Response;
 
   try {
+    const payload = JSON.stringify({
+      state,
+      expectedRevision,
+    });
+
+    /*
+     * The whole state is uploaded on every save, so compress it.
+     * JSON usually shrinks 4-10x, which directly cuts Vercel
+     * transfer and keeps large states under the 4.5 MB body limit.
+     */
+    const compressed =
+      await gzipText(payload);
+
     response = await fetch(
       "/api/app-state",
       {
         method: "POST",
-        headers: {
-          "Content-Type":
-            "application/json",
-        },
-        body: JSON.stringify({
-          state,
-          expectedRevision,
-        }),
+        headers: compressed
+          ? {
+              "Content-Type":
+                "application/octet-stream",
+              "X-Body-Encoding":
+                "gzip",
+            }
+          : {
+              "Content-Type":
+                "application/json",
+            },
+        body: compressed ?? payload,
         cache: "no-store",
       }
     );
