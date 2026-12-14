@@ -21,6 +21,7 @@ import RoutineStrip, {
   type RoutineLog,
 } from "@/components/RoutineStrip";
 import FirecrackerLayer from "@/components/Firecracker";
+import SpotlightScrim from "@/components/SpotlightScrim";
 
 import type {
   Category,
@@ -73,6 +74,7 @@ import {
 import {
   Calendar,
   ExternalLink,
+  LampDesk,
   CheckCircle2,
   Circle,
   Clock3,
@@ -433,6 +435,18 @@ type Subtask = {
   completed: boolean;
   dueDate?: string;
   createdAt: string;
+};
+
+/**
+ * Spotlight: the few tasks the user wants to put first today.
+ * Everything else in the list is dimmed while it is on. It belongs
+ * to one day, so a stale date means "empty".
+ */
+type SpotlightState = {
+  date: string;
+  ids: string[];
+  /** Keeps the picks but shows the list at full strength. */
+  paused: boolean;
 };
 
 /** Pasted text shorter or longer than this is not extracted automatically. */
@@ -1715,6 +1729,11 @@ const [selectedCategory, setSelectedCategory] = useState("");
     useState(false);
 const [showDueReminderPopup, setShowDueReminderPopup] = useState(false);
 const [extractInput, setExtractInput] = useState("");
+const [spotlight, setSpotlight] = useState<SpotlightState>({
+  date: "",
+  ids: [],
+  paused: false,
+});
 const [extractSourceUrl, setExtractSourceUrl] = useState("");
 const extractTasksFromTextRef = useRef<
   ((sourceText?: string) => Promise<void>) | null
@@ -1787,6 +1806,8 @@ const lastAppliedServerStateSignatureRef =
         state.routineItems ?? [],
       routineLog:
         state.routineLog ?? null,
+      spotlight:
+        state.spotlight ?? null,
       todayTaskSortMode:
         state.todayTaskSortMode ??
         "date",
@@ -2767,6 +2788,7 @@ setEnableAutoPriority(true);
 setEnableClipboardAssist(true);
 setRoutineItems([]);
 setRoutineLog({ date: "", handled: [] });
+setSpotlight({ date: "", ids: [], paused: false });
 
 setDayEndTime("18:00");
 setUserRole("");
@@ -2980,6 +3002,20 @@ setRoutineItems(
             : [0, 1, 2, 3, 4, 5, 6],
         }))
     : []
+);
+
+setSpotlight(
+  parsed.spotlight &&
+    typeof parsed.spotlight.date === "string" &&
+    Array.isArray(parsed.spotlight.ids)
+    ? {
+        date: parsed.spotlight.date,
+        ids: parsed.spotlight.ids.filter(
+          (id: any) => typeof id === "string"
+        ),
+        paused: Boolean(parsed.spotlight.paused),
+      }
+    : { date: "", ids: [], paused: false }
 );
 
 setRoutineLog(
@@ -3591,6 +3627,7 @@ useEffect(() => {
     themeId,
     routineItems,
     routineLog,
+    spotlight,
     todayTaskSortMode,
     todayTaskGroupMode,
     priorityViewMode,
@@ -3869,6 +3906,7 @@ useEffect(() => {
   themeId,
   routineItems,
   routineLog,
+  spotlight,
   todayTaskSortMode,
   todayTaskGroupMode,
   priorityViewMode,
@@ -4441,6 +4479,42 @@ boostCacheKey,
         prev.filter((firecracker) => firecracker.id !== id)
       );
     }, 1000);
+  };
+
+  /* ---------------- Spotlight ---------------- */
+
+  const todaySpotlightIds =
+    spotlight.date === getTodayDate() ? spotlight.ids : [];
+
+  const toggleSpotlightTask = (taskId: string) => {
+    const today = getTodayDate();
+
+    markLocalChangesPending();
+
+    setSpotlight((previous) => {
+      const currentIds = previous.date === today ? previous.ids : [];
+
+      return {
+        date: today,
+        ids: currentIds.includes(taskId)
+          ? currentIds.filter((id) => id !== taskId)
+          : [...currentIds, taskId],
+        // Picking something always brings the dimming back.
+        paused: false,
+      };
+    });
+  };
+
+  const setSpotlightPaused = (paused: boolean) => {
+    markLocalChangesPending();
+
+    setSpotlight((previous) => ({ ...previous, paused }));
+  };
+
+  const clearSpotlight = () => {
+    markLocalChangesPending();
+
+    setSpotlight({ date: "", ids: [], paused: false });
   };
 
   const updateRoutineItems = (next: RoutineItem[]) => {
@@ -8847,6 +8921,7 @@ return [
     setThemeId(DEFAULT_THEME_ID);
     setRoutineItems([]);
     setRoutineLog({ date: "", handled: [] });
+    setSpotlight({ date: "", ids: [], paused: false });
   
     setDarkMode(false);
     setDayEndTime("18:00");
@@ -9366,6 +9441,11 @@ newlyAddedTaskIds={newlyAddedTaskIds}
             refreshLatestStatus={refreshLatestStatus}
 isRefreshingStatus={isRefreshingStatus}
 userPlanningProfile={userPlanningProfile}
+spotlightIds={todaySpotlightIds}
+spotlightPaused={spotlight.paused}
+toggleSpotlightTask={toggleSpotlightTask}
+setSpotlightPaused={setSpotlightPaused}
+clearSpotlight={clearSpotlight}
 routineItems={routineItems}
 setRoutineItems={updateRoutineItems}
 routineLog={routineLog}
@@ -10121,6 +10201,11 @@ setRoutineItems,
 routineLog,
 addRoutineTasks,
 skipRoutineItems,
+spotlightIds,
+spotlightPaused,
+toggleSpotlightTask,
+setSpotlightPaused,
+clearSpotlight,
 }: any) {
 const [showMorningBrief, setShowMorningBrief] =
 useState(false);
@@ -10683,6 +10768,11 @@ className={`mb-4 grid grid-cols-2 overflow-hidden rounded-[11px] border p-[3px] 
   <TaskListPanel
     title="Tasks"
     description="Your scheduled work"
+    spotlightIds={spotlightIds}
+    spotlightPaused={spotlightPaused}
+    onToggleSpotlight={toggleSpotlightTask}
+    setSpotlightPaused={setSpotlightPaused}
+    clearSpotlight={clearSpotlight}
     tasks={
       planningTasks
     }
@@ -11236,9 +11326,27 @@ function TaskListPanel({
   anchorTaskListSoon = () => {},
   newlyAddedTaskIds = [],
   onFocusCapture = () => {},
+  spotlightIds = [],
+  spotlightPaused = false,
+  onToggleSpotlight,
+  setSpotlightPaused,
+  clearSpotlight,
 }: any) {
   const [showAllTasks, setShowAllTasks] =
     useState(false);
+
+  /*
+   * Spotlight. Only tasks still in this list count, so finishing or
+   * deleting one quietly removes it. With none left the dimming ends.
+   */
+  const activeSpotlightIds: string[] = spotlightIds.filter(
+    (id: string) => tasks.some((task: any) => task.id === id)
+  );
+
+  const spotlightOn =
+    Boolean(onToggleSpotlight) &&
+    activeSpotlightIds.length > 0 &&
+    !spotlightPaused;
 
   /* Drag and drop between and within priority groups. */
   const [draggedTaskId, setDraggedTaskId] =
@@ -11293,8 +11401,9 @@ function TaskListPanel({
     }
   };
 
-  const tableGridClass =
-    "grid w-full grid-cols-[36px_minmax(0,1fr)_72px_76px_88px_30px] items-stretch";
+  const tableGridClass = onToggleSpotlight
+    ? "grid w-full grid-cols-[36px_minmax(0,1fr)_72px_76px_88px_58px] items-stretch"
+    : "grid w-full grid-cols-[36px_minmax(0,1fr)_72px_76px_88px_30px] items-stretch";
 
   const cardBorder = darkMode
     ? "border-white/[0.10]"
@@ -11690,6 +11799,80 @@ function TaskListPanel({
 )}
       </div>
 
+      <SpotlightScrim active={spotlightOn} darkMode={darkMode} />
+
+      {Boolean(onToggleSpotlight) && activeSpotlightIds.length > 0 && (
+        <div
+          data-testid="spotlight-bar"
+          data-spotlight-lit={spotlightOn ? "true" : "false"}
+          className={`flex min-h-[40px] items-center gap-3 border-b px-4 py-1.5 ${rowBorder} ${
+            darkMode ? "bg-blue-400/[0.06]" : "bg-blue-50/70"
+          }`}
+        >
+          <LampDesk
+            size={14}
+            strokeWidth={2}
+            className={darkMode ? "text-blue-300" : "text-blue-700"}
+          />
+
+          <p
+            className={`min-w-0 flex-1 truncate text-[12px] font-[700] ${
+              darkMode ? "text-blue-100" : "text-blue-800"
+            }`}
+          >
+            Spotlight · {activeSpotlightIds.length}
+            {activeSpotlightIds.length > 5 && (
+              <span
+                className={`ml-2 font-[550] ${mutedText}`}
+              >
+                Works best with 3–5
+              </span>
+            )}
+          </p>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!spotlightPaused}
+            aria-label="Dim other tasks"
+            onClick={() => setSpotlightPaused(!spotlightPaused)}
+            className="group/dim inline-flex items-center gap-2 text-[11px] font-[650]"
+          >
+            <span className={darkMode ? "text-white/60" : "text-[#475467]"}>
+              Dim the rest
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative h-[18px] w-8 rounded-full transition ${
+                spotlightPaused
+                  ? darkMode
+                    ? "bg-white/20"
+                    : "bg-[#CBD5E1]"
+                  : "bg-blue-600"
+              }`}
+            >
+              <span
+                className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow transition-all ${
+                  spotlightPaused ? "left-[2px]" : "left-[16px]"
+                }`}
+              />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={clearSpotlight}
+            className={`rounded-[6px] px-2 py-1 text-[11px] font-[650] transition ${
+              darkMode
+                ? "text-white/55 hover:bg-white/[0.08] hover:text-white"
+                : "text-[#667085] hover:bg-white hover:text-[#111827]"
+            }`}
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
       {tasks.length === 0 ? (
   <div className="flex min-h-[132px] items-center justify-center px-4 py-3">
     <div className="grid w-full max-w-[500px] items-center gap-4 text-center sm:grid-cols-[132px_minmax(0,1fr)] sm:gap-5 sm:text-left">
@@ -11784,6 +11967,9 @@ function TaskListPanel({
             newlyAddedTaskIds.includes(
               task.id
             );
+
+          const isSpotlighted =
+            activeSpotlightIds.includes(task.id);
 
           const subtaskProgress =
             getSubtaskProgress(task);
@@ -11900,6 +12086,7 @@ function TaskListPanel({
   layout="position"
   initial={{ opacity: 0 }}
   animate={{ opacity: 1 }}
+  data-spotlight-lit={isSpotlighted && spotlightOn ? "true" : "false"}
   draggable={Boolean(draggableTasks)}
   onDragStartCapture={(
     event: React.DragEvent<HTMLDivElement>
@@ -11958,8 +12145,14 @@ function TaskListPanel({
         }
       : undefined
   }
-  className={`group/task ${tableGridClass} min-h-[62px] border-b transition last:border-b-0 ${rowBorder} ${
+  className={`group/task relative ${tableGridClass} min-h-[62px] border-b transition last:border-b-0 ${rowBorder} ${
     draggedTaskId === task.id ? "opacity-40" : ""
+  } ${
+    isSpotlighted && spotlightOn
+      ? darkMode
+        ? "bg-blue-400/[0.07]"
+        : "bg-blue-50/70"
+      : ""
   } ${
     canReorderGroups &&
     draggedTaskId &&
@@ -11978,6 +12171,13 @@ function TaskListPanel({
       : ""
   }`}
 >
+                {isSpotlighted && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-blue-600"
+                  />
+                )}
+
                 <div className="flex items-start justify-center pt-3">
   <button
     type="button"
@@ -12197,7 +12397,36 @@ title="Edit task status"
                     </button>
                   </div>
 
-                  <div className={`flex items-center justify-center border-l ${rowBorder}`}>
+                  <div className={`flex items-center justify-center gap-0.5 border-l ${rowBorder}`}>
+{onToggleSpotlight && (
+<button
+  type="button"
+  data-testid="spotlight-toggle"
+  onClick={() => onToggleSpotlight(task.id)}
+  aria-pressed={isSpotlighted}
+  aria-label={
+    isSpotlighted
+      ? `Remove ${task.title} from spotlight`
+      : `Spotlight ${task.title}`
+  }
+  title={isSpotlighted ? "Remove from spotlight" : "Spotlight"}
+  className={`flex h-8 w-7 items-center justify-center transition ${
+    isSpotlighted
+      ? darkMode
+        ? "text-blue-300"
+        : "text-blue-600"
+      : darkMode
+      ? "text-white/38 opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100 hover:text-white"
+      : "text-[#747986] opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100 hover:text-[#202939]"
+  }`}
+>
+  <LampDesk
+    size={15}
+    strokeWidth={1.8}
+    fill={isSpotlighted ? "currentColor" : "none"}
+  />
+</button>
+)}
 <button
   type="button"
   onClick={() => togglePinTask(task.id)}
