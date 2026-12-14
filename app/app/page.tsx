@@ -1898,8 +1898,20 @@ const lastAppliedServerStateSignatureRef =
         capPlanningEvents(
           state.planningEvents ?? []
         ),
-      userPlanningProfile:
-        state.userPlanningProfile ?? {},
+      /*
+       * The profile is derived from planningEvents and stamped with
+       * the current time every time it is rebuilt. Ignore that
+       * timestamp so a plain page load is not treated as a change.
+       */
+      userPlanningProfile: (() => {
+        const { updatedAt: _ignored, ...profile } =
+          (state.userPlanningProfile ?? {}) as Record<
+            string,
+            unknown
+          >;
+
+        return profile;
+      })(),
       hasCompletedTutorial:
         state.hasCompletedTutorial ??
         false,
@@ -3842,6 +3854,32 @@ useEffect(() => {
       false;
 
     return;
+  }
+
+  /* Development aid: say which fields made this save necessary. */
+  if (
+    process.env.NODE_ENV === "development" &&
+    lastSavedSignatureRef.current
+  ) {
+    try {
+      const before = JSON.parse(
+        lastSavedSignatureRef.current
+      );
+      const after = JSON.parse(
+        currentStateSignature
+      );
+
+      console.info(
+        "[sync] saving because these fields changed:",
+        Object.keys(after).filter(
+          (key) =>
+            JSON.stringify(before[key]) !==
+            JSON.stringify(after[key])
+        )
+      );
+    } catch {
+      /* diagnostic only */
+    }
   }
 
   localChangeVersionRef.current +=
