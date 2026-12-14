@@ -238,6 +238,28 @@ const average = (
   );
 };
 
+/*
+ * Share of suggestions that were accepted.
+ *
+ * Some acceptances (for example "accept all dates") are logged for
+ * suggestions whose original "suggested" event was never recorded,
+ * so the suggestion count can be lower than the number of decisions.
+ * The denominator is therefore at least accepted + overridden, which
+ * keeps the rate within 0-100%.
+ */
+const acceptanceRate = (
+  accepted: number,
+  overridden: number,
+  suggested: number
+) =>
+  percentage(
+    accepted,
+    Math.max(
+      suggested,
+      accepted + overridden
+    )
+  );
+
 const percentage = (
   numerator: number,
   denominator: number
@@ -498,8 +520,9 @@ export const buildUserPlanningProfile = (
       overrideCount:
         priorityOverrides.length,
 
-      acceptanceRate: percentage(
+      acceptanceRate: acceptanceRate(
         priorityAcceptances.length,
+        priorityOverrides.length,
         prioritySuggestions.length
       ),
 
@@ -518,8 +541,9 @@ export const buildUserPlanningProfile = (
       overrideCount:
         dateOverrides.length,
 
-      acceptanceRate: percentage(
+      acceptanceRate: acceptanceRate(
         dateAcceptances.length,
+        dateOverrides.length,
         dateSuggestions.length
       ),
 
